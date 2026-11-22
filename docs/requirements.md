@@ -1,5 +1,26 @@
 # PayLink Backend Requirements and User Stories
 
+## Problem summary
+
+Customers need one dependable way to use wallet funds to pay bills from multiple external providers. PayLink must show the bill and its fee before payment, protect wallet funds while a provider processes a request, and keep an auditable ledger so that retries, delayed responses, and failures do not cause duplicate or unexplained balance changes. The requirements cover utility payments and mobile top-ups, including providers with different message formats and response timing.
+
+## Stakeholders
+
+- **Customers:** register, manage wallet funds, inspect activity, inquire about bills, and make payments.
+- **Agents:** receive cash top-ups and confirm when cash has been collected.
+- **Billers:** provide bill inquiries and payment outcomes through their respective integrations.
+- **Admins:** maintain biller and service configuration.
+- **Support employees:** help investigate customer questions about payments and wallet activity.
+- **Regulators:** oversee applicable financial and consumer-protection obligations.
+- **PayLink management:** owns product policy, operational rules, and business outcomes.
+
+## Scope and terminology
+
+- **Available balance** is wallet money available to spend; **held balance** is money reserved for a payment awaiting a definitive outcome.
+- Wallet balances are derived from immutable ledger entries and use exact decimal arithmetic; balances are not overwritten.
+- Payment states in scope are Initiated, FundsHeld, SentToBiller, Completed, Failed, Unknown, Rejected, and Refunded.
+- Business limits, fees, timeouts, and retry intervals are configurable. Initial supplied values are 5,000 EGP per day for basic customers, 30,000 EGP per day for verified customers, 5–10,000 EGP per payment, a 10-second biller timeout, and Unknown status queries after 1, 5, and 15 minutes.
+
 ## User stories
 
 **US-1** (covers FR-1) | Priority: Must  
@@ -97,8 +118,8 @@ Acceptance criteria:
 As the system, I want each payment to follow only its permitted lifecycle transitions, so that payment status remains valid and traceable.
 
 Acceptance criteria:
-1. Given a payment is Initiated, When funds are held and the biller request is sent, Then its lifecycle advances through FundsHeld and SentToBiller using only permitted transitions.
-2. Given a requested transition is not permitted by the lifecycle definition, When it is attempted, Then the transition is rejected, the current state is unchanged, and no balance change is made.
+1. Given a payment is Initiated, When a hold is successfully recorded and the biller request is sent, Then it transitions in order through FundsHeld and SentToBiller; a definitive result may move it to Completed, Failed, or Rejected, and a timeout may move it to Unknown.
+2. Given a payment is in Unknown, When a later callback or status query provides a definitive result, Then it may transition to Completed, Failed, or Rejected; only a Completed payment may transition to Refunded, and only through an explicit refund action. Any other transition is rejected without changing state or balance.
 
 **US-15** (covers FR-12) | Priority: Must  
 As the system, I want to hold funds before calling a biller and release them when payment fails, so that wallet funds are not spent twice or stranded after a definitive failure.
@@ -123,18 +144,18 @@ Acceptance criteria:
 
 ## Questions and ambiguities
 
-Suggested defaults below are recommendations for approval, not additional requirements.
+The decisions below are the working baseline used to make this draft testable. The team should confirm them before treating them as approved policy; unknown decisions are explicitly marked open.
 
-1. **Verification process:** Who approves verified status and what evidence is required? **Suggested default:** keep the approval mechanism out of scope until specified; only an approved verification result changes the level.
-2. **Business-rule configuration:** Who can configure limits, fees, timeouts, and retry intervals, and how are changes deployed? **Suggested default:** load values from external configuration, using the supplied limits, 10-second timeout, and 1/5/15-minute intervals as initial values; do not add an admin UI without approval.
-3. **Daily-limit period and scope:** Is the limit calendar-day or rolling, which timezone applies, and do top-ups count? **Suggested default:** calendar day in Egypt time; count bill-payment amounts only.
-4. **Limit amount basis:** Do single and daily limits apply to bill amount or wallet debit including fee? **Suggested default:** apply them to the total EGP debit from available balance, subject to confirmation.
-5. **Fee calculation:** How is the fee calculated, rounded, and allocated between biller and platform? **Suggested default:** use a separately configured fee rule and decimal precision; display total as bill amount plus fee, and do not hard-code a fee rate.
-6. **AquaCo amount constraint:** AquaCo rejects payments above the bill amount; should the biller receive only bill amount while the fee is charged separately, or does the rejection compare against total? **Suggested default:** send the bill amount to AquaCo and charge the fee separately from the wallet.
-7. **Payment-state transition map:** The states are listed, but exact edges and the meaning of Rejected and Refunded are unspecified. **Suggested default:** approve an explicit transition table before implementation; allow Unknown to resolve only from a definitive status result, never refund Unknown automatically, and allow Refunded only after a definitive successful payment and a separately authorized refund action.
-8. **Unknown query behavior:** What happens if a query is still pending or all three queries return no definitive result? **Suggested default:** retain Unknown and the hold; never resubmit the biller payment automatically.
-9. **Timeout boundary and late responses:** Is a response received exactly at 10 seconds late, and how should a late response be reconciled? **Suggested default:** use a single documented timeout boundary and accept a late definitive response only if it is valid under the transition map.
-10. **TopUpNet callback handling:** How are callbacks authenticated, correlated, ordered, and handled when duplicated callbacks disagree? **Suggested default:** correlate to the original payment, process one valid definitive outcome, and reject conflicting terminal outcomes; specify callback authentication before production use.
-11. **Agent-cash top-up:** Who records the cash receipt and what confirms the cash was collected? **Suggested default:** treat the agent-cash confirmation as an explicit successful top-up event; do not credit balance before that event.
-12. **Idempotency scope and conflicts:** Is a key unique per customer, operation, or globally, how long is it retained, and what if the same key is reused with different request data? **Suggested default:** scope it to customer and operation; return the original result for the same payload and reject a different payload using the same key.
-13. **Inquiry freshness:** How long is an inquiry valid, and must it be repeated before payment? **Suggested default:** require a fresh inquiry at payment time unless the biller provides a validity period.
+1. **Verification process — open:** Who approves verified status and what evidence is required? **Working decision:** only an approved verification result changes a customer from basic to verified; evidence collection and the approval workflow are not defined by this requirements scope.
+2. **Business-rule configuration — decided for scope:** Who configures limits, fees, timeouts, and retry intervals? **Working decision:** these values are external configuration, not hard-coded; supplied values are initial defaults. No configuration UI is required by these stories.
+3. **Daily-limit period and scope — working decision:** Use a calendar day in Egypt local time and count bill-payment wallet debits only; top-ups do not consume the bill-payment limit. Team confirmation is needed if the brief defines another period or scope.
+4. **Limit amount basis — working decision:** Apply single-payment and daily limits to the total amount debited from available balance, including fee, because that is the customer's wallet spend.
+5. **Fee calculation — open:** The fee formula, rounding rule, and revenue allocation were not supplied. **Working decision:** fee rules must be configurable and the inquiry displays bill amount, fee, and their sum; no fee rate or allocation is assumed here. Use exact decimal arithmetic and EGP two-decimal display.
+6. **AquaCo amount constraint — working decision:** Send AquaCo no more than the inquired bill amount; collect any configured fee separately from the wallet so the biller request does not exceed the bill amount.
+7. **Payment-state transitions — working decision:** Permit Initiated → FundsHeld → SentToBiller; SentToBiller → Completed, Failed, Rejected, or Unknown; Unknown → Completed, Failed, or Rejected only after a definitive callback/query result; and Completed → Refunded only through an explicit refund action. Failed, Rejected, and Refunded are terminal. Reject all other transitions. Unknown is never refunded automatically. **Open:** The brief does not define the refund authorization/trigger, so no refund feature is implied by this transition allowance.
+8. **Unknown query behavior — working decision:** Query after 1, 5, and 15 minutes; if no definitive result is obtained, retain Unknown and the hold. Do not automatically submit a second biller payment or refund the hold.
+9. **Timeout boundary and late responses — working decision:** At 10 seconds without a definitive response, mark the payment Unknown. A later definitive callback/query may resolve Unknown through the allowed transition map; it must not create another payment.
+10. **TopUpNet callbacks — partially open:** Correlate each callback to its original payment and make duplicate delivery have no additional effect; conflicting terminal outcomes are rejected for investigation. **Open:** Callback authentication and ordering guarantees must be specified before production integration; this draft does not choose a mechanism.
+11. **Agent-cash top-up — working decision:** Credit available balance only after an agent records a successful cash-collection confirmation; rejected or unconfirmed cash does not change the wallet.
+12. **Idempotency — working decision:** Scope keys to a customer and operation. A retry with the same key and same request returns the original result; reuse of that key with different request data is rejected. **Open:** Retention duration is not specified; retain the key for at least the lifetime of the associated payment and while it can be retried.
+13. **Inquiry freshness — working decision:** Payment must use a successful bill inquiry for the same bill reference and amount; if the biller supplies an expiry, it must still be valid. **Open:** No common expiry duration is specified, so no fixed duration is invented.
