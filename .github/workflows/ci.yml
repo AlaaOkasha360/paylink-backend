@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-lint-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      # TODO: Replace these placeholders with the selected stack's setup,
+      # dependency installation, build, lint, and test commands.
+      - name: Build
+        run: echo "TODO: configure build command for the chosen stack"
+
+      - name: Lint
+        run: echo "TODO: configure lint command for the chosen stack"
+
+      - name: Test
+        run: echo "TODO: configure test command for the chosen stack"
