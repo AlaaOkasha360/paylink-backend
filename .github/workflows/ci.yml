@@ -1,9 +1,11 @@
+# .github/workflows/ci.yml
 name: CI
 
 on:
   push:
   pull_request:
-  workflow_dispatch:
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -11,17 +13,28 @@ permissions:
 jobs:
   build-lint-test:
     runs-on: ubuntu-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
 
-      # TODO: Replace these placeholders with the selected stack's setup,
-      # dependency installation, build, lint, and test commands.
-      - name: Build
-        run: echo "TODO: configure build command for the chosen stack"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
 
       - name: Lint
-        run: echo "TODO: configure lint command for the chosen stack"
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
 
       - name: Test
-        run: echo "TODO: configure test command for the chosen stack"
+        run: npm test
+
+      - name: Build Docker image
+        run: docker build -t paylink:ci .
