@@ -1,6 +1,87 @@
-%% Pay-bill sequence — replace participants and messages with the agreed flow.
 sequenceDiagram
-    actor Customer
-    participant Paylink
-    Customer->>Paylink: TODO: submit bill payment
-    Paylink-->>Customer: TODO: return payment result
+    autonumber
+    actor Customer as Customer (Sara)
+    participant API as API Gateway
+    participant Auth as Auth & Limits Service
+    participant Catalog as Biller Catalog
+    participant Fee as Fee Engine
+    participant Fraud as Fraud & Risk Service
+    participant PaymentSvc as Payment Processing Service
+    participant Wallet as Accounts & Wallet Service
+    participant Ledger as Ledger Engine
+    participant BillerAdapter as ElectroCo Adapter (REST)
+    participant Notify as Notification Service
+    participant Audit as Audit Service
+
+    %% Phase 1: Login and Limits
+    Note over Customer, Auth: 1. Login and Verification Limits
+    Customer->>API: POST /auth/login (credentials)
+    API->>Auth: Validate credentials & get profile
+    Auth-->>API: Account context (Level: BASIC, Daily Limit: 5,000.00 EGP, Status: ACTIVE)
+    API-->>Customer: Session Token & User Context
+
+    %% Phase 2: Bill Inquiry
+    Note over Customer, Catalog: 2. Bill Inquiry
+    Customer->>API: GET /billers/electroco/inquiry?meterNumber=123456
+    API->>Catalog: Validate biller & required field (meterNumber)
+    Catalog->>BillerAdapter: inquiry(meterNumber: "123456")
+    BillerAdapter-->>Catalog: BillFound (amount: 350.00 EGP, ref: "BILL-9871")
+    Catalog-->>API: InquiryDetails (350.00 EGP)
+
+    %% Phase 3: Fee Calculation and Total
+    Note over API, Fee: 3. Fee & Total Calculation
+    API->>Fee: calculateFee(biller: "electroco", amount: 350.00 EGP)
+    Fee-->>API: FeeResult (fixedFee: 2.50 EGP, promoActive: false)
+    API-->>Customer: InquiryResponse (Bill: 350.00 EGP, Fee: 2.50 EGP, Total: 352.50 EGP)
+
+    %% Phase 4: Submit Payment & Fraud Checks
+    Note over Customer, Fraud: 4. Payment Submission & Fraud Checks
+    Customer->>API: POST /payments (meterNumber, bill: 350.00, fee: 2.50, total: 352.50, Idempotency-Key)
+    API->>PaymentSvc: processPayment(requestPayload)
+    PaymentSvc->>PaymentSvc: Validate Idempotency Key (New transaction)
+    PaymentSvc->>PaymentSvc: Initialize Payment (Status: INITIATED)
+
+    PaymentSvc->>Fraud: executeFraudChecks(accountId, total: 352.50 EGP)
+    Fraud->>Fraud: 1. Check Account Status (ACTIVE, not BLOCKED)
+    Fraud->>Fraud: 2. Check Daily Limit (Today's spent + 352.50 <= 5,000.00 EGP)
+    Fraud->>Fraud: 3. Check Velocity (<= 5 payments in rolling 60s)
+    Fraud-->>PaymentSvc: FraudChecksPassed
+
+    %% Phase 5: Hold the Money
+    Note over PaymentSvc, Ledger: 5. Reserve Funds in Wallet Hold
+    PaymentSvc->>Wallet: holdFunds(walletId, amount: 352.50 EGP, ref: paymentRef)
+    Wallet->>Wallet: Check availableBalance >= 352.50 EGP
+    Wallet->>Ledger: recordEntry(HOLD, 352.50 EGP, HELD_BALANCE, paymentRef)
+    Ledger-->>Wallet: LedgerEntryCreated
+    Wallet->>Wallet: availableBalance -= 352.50 EGP<br/>heldBalance += 352.50 EGP
+    Wallet-->>PaymentSvc: HoldConfirmed
+    PaymentSvc->>PaymentSvc: transitionTo(FUNDS_HELD)
+    PaymentSvc->>Audit: log(who: Sara, action: HOLD_FUNDS, amount: 352.50, why: paymentRef)
+
+    %% Phase 6: Call the Biller
+    Note over PaymentSvc, BillerAdapter: 6. Dispatch to Biller
+    PaymentSvc->>PaymentSvc: transitionTo(SENT_TO_BILLER)
+    PaymentSvc->>BillerAdapter: pay(paymentRef, meter: "123456", amount: 350.00 EGP)
+
+    %% Phase 7: Confirmation & Settlement
+    Note over BillerAdapter, Ledger: 7. Confirmation & Ledger Finalization
+    BillerAdapter-->>PaymentSvc: 200 OK Paid (billerRef: "ELECTRO-TX-4412")
+    PaymentSvc->>PaymentSvc: transitionTo(COMPLETED)
+    PaymentSvc->>Wallet: finalizeCharge(walletId, totalHeld: 352.50, fee: 2.50)
+    Wallet->>Ledger: recordEntry(FINAL_CHARGE, 350.00 EGP, DEBIT_HELD, paymentRef)
+    Wallet->>Ledger: recordEntry(FEE_INCOME, 2.50 EGP, DEBIT_HELD, paymentRef)
+    Wallet->>Wallet: heldBalance -= 352.50 EGP (now 0.00 EGP)
+    Wallet-->>PaymentSvc: ChargeFinalized
+    PaymentSvc->>Audit: log(who: SYSTEM, action: PAYMENT_COMPLETED, amount: 352.50, why: paymentRef)
+
+    opt If Retail Agent Involved
+        PaymentSvc->>Ledger: recordEntry(AGENT_COMMISSION, 1.00 EGP, CREDIT_AGENT, paymentRef)
+    end
+
+    %% Phase 8: Receipt & Notifications
+    Note over PaymentSvc, Customer: 8. Receipt & Notifications
+    PaymentSvc->>Notify: sendNotification(recipient: Sara, status: COMPLETED, amount: 352.50)
+    Notify->>Customer: SMS ("PayLink: 350.00 EGP paid to ElectroCo. Fee: 2.50 EGP. Ref: ELECTRO-TX-4412")
+    Notify->>Customer: Push Notification ("Payment Completed Successfully")
+    PaymentSvc-->>API: PaymentResult (status: COMPLETED, receiptData)
+    API-->>Customer: 200 OK Payment Completed (Full Receipt)

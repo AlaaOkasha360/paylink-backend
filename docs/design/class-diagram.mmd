@@ -1,5 +1,220 @@
-%% Paylink class diagram — replace placeholders with domain classes and relationships.
 classDiagram
-    class TODO {
-        +defineDomainClasses()
+    %% PayLink Domain Class Diagram
+
+    class Account {
+        +String id
+        +String customerId
+        +String email
+        +String phone
+        +VerificationLevel verificationLevel
+        +AccountStatus status
+        +Decimal dailyLimit
+        +DateTime createdAt
+        +DateTime updatedAt
+        +upgradeToVerified() void
+        +block(String reason) void
+        +unblock(String reason) void
+        +checkDailyLimit(Decimal amount) Boolean
     }
+
+    class Wallet {
+        +String id
+        +String accountId
+        +String currency
+        +Decimal availableBalance
+        +Decimal heldBalance
+        +Int version
+        +DateTime updatedAt
+        +getAvailableBalance() Decimal
+        +getHeldBalance() Decimal
+        +getTotalBalance() Decimal
+        +holdFunds(Decimal amount) void
+        +releaseHold(Decimal amount) void
+        +debitHeld(Decimal amount) void
+        +creditAvailable(Decimal amount) void
+    }
+
+    class LedgerEntry {
+        +String id
+        +String walletId
+        +EntryType entryType
+        +BalanceType balanceType
+        +Decimal amount
+        +String referenceId
+        +String description
+        +DateTime createdAt
+    }
+
+    class Payment {
+        +String id
+        +String paymentReference
+        +String idempotencyKey
+        +String walletId
+        +String billerId
+        +String serviceId
+        +String meterOrBillNumber
+        +Decimal billAmount
+        +Decimal serviceFee
+        +Decimal totalAmount
+        +PaymentStatus status
+        +String agentId
+        +String failureReason
+        +Int retryCount
+        +DateTime createdAt
+        +DateTime updatedAt
+        +transitionTo(PaymentStatus newStatus) void
+        +isTerminal() Boolean
+    }
+
+    class Biller {
+        +String id
+        +String name
+        +String code
+        +BillerProtocol protocol
+        +BillerStatus status
+        +Int timeoutSeconds
+        +Boolean isEnabled
+        +inquire(String identifier) BillInquiryResult
+        +pay(String reference, Decimal amount) BillerPaymentResult
+    }
+
+    class BillerService {
+        +String id
+        +String billerId
+        +String serviceName
+        +ServiceType serviceType
+        +Decimal minAmount
+        +Decimal maxAmount
+        +List~String~ requiredFields
+        +Boolean isEnabled
+    }
+
+    class FeeConfiguration {
+        +String id
+        +ServiceType serviceType
+        +FeeModel feeModel
+        +Decimal fixedAmount
+        +Decimal percentageRate
+        +Decimal minimumFee
+        +Decimal tierThreshold
+        +Decimal tierLowFee
+        +Decimal tierHighFee
+        +Boolean isPromoActive
+        +String promoBillerId
+        +Date promoStartDate
+        +Date promoEndDate
+        +calculateFee(String billerId, Decimal amount, Date date) Decimal
+    }
+
+    class Commission {
+        +String id
+        +String paymentId
+        +String agentId
+        +Decimal feeAmount
+        +Decimal commissionRate
+        +Decimal commissionAmount
+        +CommissionStatus status
+        +DateTime creditedAt
+        +calculateCommission() Decimal
+    }
+
+    class Notification {
+        +String id
+        +String paymentId
+        +String recipient
+        +NotificationChannel channel
+        +NotificationType type
+        +String content
+        +NotificationStatus status
+        +Int retryCount
+        +DateTime sentAt
+        +dispatch() Boolean
+        +retry() Boolean
+    }
+
+    class AuditLog {
+        +String id
+        +String actorId
+        +ActorType actorType
+        +String action
+        +String entityType
+        +String entityId
+        +String beforeStateJson
+        +String afterStateJson
+        +String reason
+        +DateTime createdAt
+    }
+
+    class SettlementRecord {
+        +String id
+        +String billerId
+        +Date settlementDate
+        +String paymentReference
+        +Decimal settlementAmount
+        +String billerStatus
+        +DiscrepancyType discrepancyType
+        +DateTime processedAt
+    }
+
+    class VerificationLevel {
+        <<enumeration>>
+        BASIC
+        VERIFIED
+    }
+
+    class AccountStatus {
+        <<enumeration>>
+        ACTIVE
+        BLOCKED
+    }
+
+    class PaymentStatus {
+        <<enumeration>>
+        INITIATED
+        FUNDS_HELD
+        SENT_TO_BILLER
+        COMPLETED
+        FAILED
+        UNKNOWN
+        REJECTED
+        REFUNDED
+    }
+
+    class EntryType {
+        <<enumeration>>
+        TOP_UP
+        HOLD
+        RELEASE_HOLD
+        FINAL_CHARGE
+        FEE_INCOME
+        AGENT_COMMISSION
+        REFUND
+    }
+
+    class BalanceType {
+        <<enumeration>>
+        AVAILABLE
+        HELD
+    }
+
+    class NotificationChannel {
+        <<enumeration>>
+        SMS
+        PUSH
+        EMAIL
+    }
+
+    %% Associations
+    Account "1" *-- "1" Wallet : owns
+    Account "1" o-- "0..*" Payment : initiates
+    Wallet "1" *-- "0..*" LedgerEntry : tracks
+    Payment "1" *-- "0..*" LedgerEntry : produces
+    Payment "0..*" --> "1" Biller : targets
+    Payment "0..*" --> "1" BillerService : utilizes
+    Biller "1" *-- "1..*" BillerService : offers
+    Payment "1" o-- "0..1" Commission : generates
+    Payment "1" *-- "0..*" Notification : triggers
+    Payment "1" --> "1" PaymentStatus : state
+    Account "1" --> "1" VerificationLevel : tier
+    Account "1" --> "1" AccountStatus : status
+    Payment "1" *-- "0..*" AuditLog : audits

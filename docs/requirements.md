@@ -1,5 +1,54 @@
 # PayLink Backend Requirements and User Stories
 
+## Problem Summary
+
+In the Egyptian financial and consumer services ecosystem, bill payments for essential utilities (electricity, water, mobile telecom, and internet connectivity) have historically required in-person visits to utility offices or crowded collection outlets. This traditional process imposes heavy frictional costs on customers (extended queues, travel time, and cash-handling risks) and creates substantial operational burdens for utility billers (slow settlement cycles, manual reconciliation bottlenecks, and high collection administration costs).
+
+PayLink is an enterprise-grade digital wallet and bill-payment backend designed to streamline utility and telecom payments across Egypt—providing an architectural paradigm similar to Fawry or Vodafone Cash. Through digital consumer applications and localized agent terminals situated in neighborhood retail shops, PayLink allows customers to inquire about real-time bill obligations, hold funds securely, execute multi-provider bill payments, and receive instantaneous payment confirmations.
+
+The core engineering and business challenges addressed by PayLink include:
+1. **Financial Correctness & Double-Entry Ledgering:** Holding customer money requires absolute accuracy. Direct balance overwrites are strictly disallowed; every transaction, hold, top-up, release, and fee deduction is recorded as an immutable ledger entry. The system guarantees zero double charges and zero negative balances even under heavy concurrency.
+2. **Two-Phase Payment Lifecycle with Safe Hold Semantics:** Customer funds (bill amount plus applicable service fees) are moved from an available balance to an isolated held balance before interacting with external billers. If biller communication fails or times out, funds are safely handled—transferred to a final charge only upon definitive confirmation, or cleanly released back to the customer upon verified failure.
+3. **Multi-Protocol Biller Integration:** PayLink integrates with heterogeneous provider APIs (fast REST/JSON for electricity, slower SOAP/XML for water, asynchronous callback-driven REST for mobile top-ups, and daily batch CSV files for internet). A decoupled adapter architecture ensures that biller-specific schemas, transport protocols, and error codes never leak into domain logic.
+4. **Resilience, Fraud Prevention, and Concurrency Control:** PayLink enforces robust rate limiting (velocity rules blocking abuse after 5 payments within 60 seconds), tiered daily limits by verification level (5,000 EGP basic vs. 30,000 EGP verified), and circuit-breaker isolation so that an outage in one utility provider never disrupts payments to others.
+5. **Transparency, Auditing, and Automated Nightly Reconciliation:** 100% of money movements and administrative updates generate immutable audit logs. Automated nightly reconciliation compares biller settlement files against internal payment records, surfacing discrepancies for operational review and resolving outstanding pending states.
+
+---
+
+## Stakeholders
+
+The system serves and interacts with seven primary stakeholder groups:
+
+1. **Customers:**
+   - Everyday consumers in Egypt using the PayLink mobile application to manage digital wallets (available and held balances), perform real-time bill inquiries, pay utility and telecom bills, review transaction histories, and receive SMS/push confirmations.
+   - Primary expectations: High reliability, instant payment confirmation, transparent and accurate fee calculations, responsive refund handling on failure, and complete protection against unauthorized debits or double charging.
+
+2. **Retail Agents:**
+   - Small shop owners and commercial kiosk operators running PayLink POS terminals. Agents serve cash-preferred or unbanked customers by collecting cash in-person and executing bill payments or wallet top-ups on behalf of customers.
+   - Primary expectations: Fast transaction turnaround, seamless terminal interfaces, and automated, transparent crediting of agent commissions (40% of the service fee) directly to their agent wallets upon successful payment completion.
+
+3. **Utility Billers (Service Providers):**
+   - Public and private utility corporations and telecom operators (e.g., ElectroCo for electricity, AquaCo for water, TopUpNet for mobile top-up, NetCo for internet).
+   - Primary expectations: Timely receipt of payment collections, accurate customer account identification (meter numbers, subscriber IDs), adherence to specific validation constraints (e.g., overpayment rejections), and reliable daily settlement file exchanges.
+
+4. **PayLink Management:**
+   - Executive and business decision-makers responsible for platform growth, commercial relationships, profitability, and operational risk.
+   - Primary expectations: Real-time operational visibility into daily transaction volumes, aggregate service fees earned, commission payouts, biller failure rates, and the agility to configure promotional fee waivers or adjust fee tiers without software redeployment.
+
+5. **Customer Support and Operations Employees:**
+   - Back-office operational staff tasked with customer service, discrepancy resolution, and operational integrity.
+   - Primary expectations: Comprehensive tooling to search payments by unique reference, view end-to-end transaction histories and state transitions, execute temporary account blocks/unblocks in response to fraud alerts, manage manual refund requests for completed payments, and process nightly settlement file reconciliations.
+
+6. **Financial Regulators and Compliance Authorities:**
+   - Statutory oversight bodies (such as the Central Bank of Egypt and the National Telecommunications Regulatory Authority) governing digital wallets, electronic funds transfers, and consumer financial protection.
+   - Primary expectations: Strict KYC tier enforcement (basic vs. verified daily limits), robust anti-fraud controls (velocity thresholds), complete segregation of funds, exact decimal currency precision, and an immutable audit trail for all monetary movements and administrative actions.
+
+7. **DevOps & Platform Engineering Team:**
+   - Engineers responsible for platform infrastructure, reliability, continuous integration, deployment, and system maintenance.
+   - Primary expectations: Clean modular monolith architecture, containerized execution via Docker Compose, automated CI/CD pipelines enforcing high test coverage (>=70% domain logic), zero-downtime biller additions via modular adapters, and high throughput (100 payments/second).
+
+---
+
 ## User stories
 
 **US-1** (covers FR-1) | Priority: Must  
