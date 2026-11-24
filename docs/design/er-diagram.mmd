@@ -1,5 +1,170 @@
-%% Paylink ER diagram — replace placeholders with approved entities and relationships.
 erDiagram
-    TODO {
-        string id PK
+    %% PayLink Relational Database ER Diagram
+    %% Compliant with Domain Model and Class Diagram (12 Tables)
+
+    accounts ||--|| wallets : "owns"
+    accounts ||--o{ payments : "initiates"
+    wallets ||--o{ ledger_entries : "records"
+    billers ||--|{ biller_services : "configures"
+    billers ||--o{ payments : "processes"
+    biller_services ||--o{ payments : "specifies"
+    payments ||--o{ payment_status_logs : "tracks"
+    payments ||--o| commissions : "yields"
+    payments ||--o{ notifications : "triggers"
+    payments ||--o{ ledger_entries : "references"
+    billers ||--o{ settlement_records : "reconciles"
+    accounts ||--o{ audit_logs : "audits"
+
+    accounts {
+        uuid id PK
+        string customer_id UK
+        string email
+        string phone
+        string verification_level "BASIC, VERIFIED"
+        string status "ACTIVE, BLOCKED"
+        decimal daily_limit
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    wallets {
+        uuid id PK
+        uuid account_id FK
+        string currency "EGP"
+        decimal available_balance "Derived from ledger"
+        decimal held_balance "Derived from ledger"
+        int version "Optimistic lock"
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    ledger_entries {
+        uuid id PK
+        uuid wallet_id FK
+        string entry_type "TOP_UP, HOLD, RELEASE_HOLD, FINAL_CHARGE, FEE_INCOME, AGENT_COMMISSION, REFUND"
+        string balance_type "AVAILABLE, HELD"
+        decimal amount "Exact decimal"
+        string reference_id "Payment or Top-up ref"
+        string description
+        timestamp created_at "Immutable append-only"
+    }
+
+    billers {
+        uuid id PK
+        string name
+        string code UK "electroco, aquaco, topupnet, netco"
+        string protocol "REST_JSON, SOAP_XML, ASYNC_REST, BATCH_CSV"
+        string status "ACTIVE, DISABLED"
+        int timeout_seconds "Default 10s"
+        boolean is_enabled
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    biller_services {
+        uuid id PK
+        uuid biller_id FK
+        string service_name
+        string service_type "ELECTRICITY, WATER, MOBILE, INTERNET"
+        decimal min_amount "Default 5.00 EGP"
+        decimal max_amount "Default 10000.00 EGP"
+        jsonb required_fields "meterNumber, phone, etc"
+        boolean is_enabled
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    fee_configurations {
+        uuid id PK
+        string service_type
+        string fee_model "FIXED, PERCENTAGE, TIERED, PROMOTION"
+        decimal fixed_amount "e.g. 2.50 EGP"
+        decimal percentage_rate "e.g. 0.015"
+        decimal minimum_fee "e.g. 1.00 EGP"
+        decimal tier_threshold "e.g. 200.00 EGP"
+        decimal tier_low_fee "e.g. 2.00 EGP"
+        decimal tier_high_fee "e.g. 4.00 EGP"
+        boolean is_promo_active
+        uuid promo_biller_id FK
+        date promo_start_date
+        date promo_end_date
+    }
+
+    payments {
+        uuid id PK
+        string payment_reference UK "Unique internal ref"
+        string idempotency_key UK "Client idempotency"
+        uuid account_id FK
+        uuid wallet_id FK
+        uuid biller_id FK
+        uuid service_id FK
+        uuid agent_id FK "Optional terminal agent"
+        string bill_identifier "Meter or account number"
+        decimal bill_amount "Exact decimal"
+        decimal service_fee "Exact decimal"
+        decimal total_amount "bill_amount + service_fee"
+        string status "INITIATED, FUNDS_HELD, SENT_TO_BILLER, COMPLETED, FAILED, UNKNOWN, REJECTED, REFUNDED"
+        string failure_reason
+        int retry_count "Unknown query retries (max 3)"
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    payment_status_logs {
+        uuid id PK
+        uuid payment_id FK
+        string from_status
+        string to_status
+        string trigger_event
+        text reason
+        timestamp created_at
+    }
+
+    commissions {
+        uuid id PK
+        uuid payment_id FK
+        uuid agent_id FK
+        decimal fee_amount "Basis fee"
+        decimal commission_rate "40 percent"
+        decimal commission_amount "Credited to agent wallet"
+        string status "PENDING, CREDITED"
+        timestamp credited_at
+    }
+
+    notifications {
+        uuid id PK
+        uuid payment_id FK
+        string recipient "Phone or Push token"
+        string channel "SMS, PUSH, EMAIL"
+        string message_type "COMPLETED, FAILED, UNKNOWN, REFUNDED"
+        text content
+        string status "PENDING, DELIVERED, UNDELIVERED"
+        int retry_count "Max 3 retries"
+        text last_error
+        timestamp sent_at
+        timestamp created_at
+    }
+
+    audit_logs {
+        uuid id PK
+        string actor_id "User, Agent, Admin or SYSTEM"
+        string actor_type "CUSTOMER, AGENT, ADMIN, SUPPORT, SYSTEM"
+        string action "HOLD_FUNDS, PAYMENT_COMPLETED, BLOCK_ACCOUNT, etc"
+        string entity_type "PAYMENT, ACCOUNT, CONFIG"
+        string entity_id
+        jsonb before_state
+        jsonb after_state
+        text reason "Mandatory for admin/support"
+        timestamp created_at "Append-only"
+    }
+
+    settlement_records {
+        uuid id PK
+        uuid biller_id FK
+        date settlement_date
+        string payment_reference
+        decimal settlement_amount
+        string biller_status
+        string discrepancy_type "MATCHED, STATUS_MISMATCH, AMOUNT_MISMATCH, MISSING_IN_FILE, MISSING_IN_PAYLINK"
+        timestamp processed_at
     }

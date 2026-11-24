@@ -1,4 +1,43 @@
-%% Payment state diagram — confirm states and transitions against requirements.
 stateDiagram-v2
-    [*] --> TODO
-    TODO --> [*]
+    %% PayLink Payment Lifecycle State Diagram
+    %% Compliant with Section 2.5 of the Project Brief
+
+    [*] --> Initiated : Customer submits payment request
+
+    Initiated --> FundsHeld : Fraud checks pass and wallet has enough funds
+    Initiated --> Rejected : Fraud check fails or funds are insufficient
+
+    FundsHeld --> SentToBiller : Request sent to biller adapter
+
+    SentToBiller --> Completed : Biller confirms (synchronous success)
+    SentToBiller --> Failed : Biller refuses (rejection / validation error)
+    SentToBiller --> Unknown : No answer within timeout (10 seconds)
+
+    Unknown --> Completed : Biller later confirms (callback, retry or settlement file)
+    Unknown --> Failed : Biller later refuses, or reconciliation finds no payment
+
+    Failed --> Refunded : Hold released to the wallet
+
+    Completed --> [*] : Final State (Charge finalized, commission & fee credited)
+    Rejected --> [*] : Final State (Request denied, zero funds debited)
+    Refunded --> [*] : Final State (Hold released to available balance)
+
+    note right of Unknown
+        A payment in Unknown is NEVER refunded automatically.
+        Money stays held until definitive confirmation or biller refusal.
+    end note
+
+    note right of Completed
+        Completed is a final state.
+        Hold is turned into a final charge.
+    end note
+
+    note right of Refunded
+        Refunded is reached only from Failed.
+        Reversing ledger entries release reserved hold.
+    end note
+
+    note left of Rejected
+        Rejected is a final state.
+        No money is held or deducted.
+    end note

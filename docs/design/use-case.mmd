@@ -1,4 +1,104 @@
-%% Paylink use-case diagram — replace placeholders with approved actors and use cases.
 flowchart LR
-    User[Customer]
-    User -.-> Placeholder[TODO: Add use cases]
+    %% PayLink Use-Case Diagram
+    %% Actors and System Boundary
+
+    subgraph Actors [Primary and External Actors]
+        direction TB
+        Customer["Customer<br/>(Mobile App User)"]
+        Agent["Retail Agent<br/>(POS Operator)"]
+        Admin["Platform Admin"]
+        Support["Support Employee"]
+        Biller["Utility Biller<br/>(ElectroCo / AquaCo / TopUpNet)"]
+        SystemDaemon["PayLink System<br/>(Background Services)"]
+    end
+
+    subgraph PayLink [PayLink System]
+        direction TB
+
+        subgraph Mod_Wallet [Accounts and Wallet]
+            UC1(["UC-1: Register Account (Basic)"])
+            UC2(["UC-2: Upgrade to Verified Account"])
+            UC3(["UC-3: View Available and Held Balances"])
+            UC4(["UC-4: View Transaction and Ledger History"])
+            UC5(["UC-5: Top Up Wallet (Simulated Card / Cash)"])
+        end
+
+        subgraph Mod_Catalog [Biller Catalog]
+            UC6(["UC-6: Browse Billers and Required Fields"])
+            UC7(["UC-7: Inquire Bill Amount"])
+            UC8(["UC-8: Add/Edit/Disable Billers and Services"])
+        end
+
+        subgraph Mod_Payment [Payment Processing and Integration]
+            UC9(["UC-9: Pay Bill from Wallet"])
+            UC10(["UC-10: Pay on Behalf of Customer"])
+            UC11(["UC-11: Validate Velocity and Limits"])
+            UC12(["UC-12: Dispatch Payment to Biller Adapter"])
+            UC13(["UC-13: Process Asynchronous Callback"])
+            UC14(["UC-14: Retry Unknown Payments (1, 5, 15m)"])
+        end
+
+        subgraph Mod_Operations [Support, Reconciliation and Admin]
+            UC15(["UC-15: Auto-Release Hold on Failure (Refund)"])
+            UC16(["UC-16: Request Manual Refund for Completed Payment"])
+            UC17(["UC-17: Approve or Reject Refund Request"])
+            UC18(["UC-18: Search Payment by Ref and View Full History"])
+            UC19(["UC-19: Block or Unblock Account"])
+            UC20(["UC-20: Configure Dynamic Fees and Promotions"])
+            UC21(["UC-21: View Daily Totals and Biller Analytics"])
+            UC22(["UC-22: Credit Agent Commission (40% of Fee)"])
+            UC23(["UC-23: Deliver SMS and Push Notifications"])
+            UC24(["UC-24: Ingest Settlement File and Run Reconciliation"])
+        end
+    end
+
+    %% Customer interactions
+    Customer --> UC1
+    Customer --> UC2
+    Customer --> UC3
+    Customer --> UC4
+    Customer --> UC5
+    Customer --> UC6
+    Customer --> UC7
+    Customer --> UC9
+    Customer --> UC16
+
+    %% Agent interactions
+    Agent --> UC5
+    Agent --> UC10
+    Agent --> UC3
+
+    %% Admin interactions
+    Admin --> UC8
+    Admin --> UC20
+    Admin --> UC21
+
+    %% Support Employee interactions
+    Support --> UC17
+    Support --> UC18
+    Support --> UC19
+    Support --> UC24
+
+    %% Biller interactions
+    Biller --> UC7
+    Biller --> UC12
+    Biller --> UC13
+    Biller --> UC24
+
+    %% Automated System interactions
+    SystemDaemon --> UC11
+    SystemDaemon --> UC14
+    SystemDaemon --> UC15
+    SystemDaemon --> UC22
+    SystemDaemon --> UC23
+    SystemDaemon --> UC24
+
+    %% Dependencies
+    UC9 -.->|includes| UC11
+    UC9 -.->|includes| UC7
+    UC9 -.->|includes| UC12
+    UC9 -.->|includes| UC23
+    UC10 -.->|includes| UC9
+    UC10 -.->|includes| UC22
+    UC12 -.->|extends| UC14
+    UC12 -.->|extends| UC15
