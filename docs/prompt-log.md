@@ -1,14 +1,10 @@
 # Prompt Log
 
-> Shared team log. Member 4 consolidates entries from all members.
+> Shared team log. Member 4 consolidates entries from all members. Use structured prompts (role, context, constraints, output format), honest verdicts (accepted, fixed, or rejected with a reason), at least 5 entries, and at least 2 entries where the first AI answer was wrong.
 
-| Date | Member | Tool/model | Prompt or task | Output used / notes |
-| --- | --- | --- | --- | --- |
-| YYYY-MM-DD | Name | Tool | Summary of prompt/task | Summary and review notes |
-
-
-| 2026-11-22 | Sayed Mamdouh | GitHub Copilot |
- Draft testable PayLink user stories for FR-1–FR-14, including Given/When/Then acceptance criteria and ambiguity defaults. 
-| Added 17 stories and a questions/defaults section to `docs/requirements.md`; review suggested defaults before implementation. |
-
-
+| Date | Author | Stage | Tool and model | Prompt | Summary of answer | Verdict (accepted, fixed, rejected) and why |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2026-11-22 | Sayed Mamdouh | Requirements | GitHub Copilot | Draft testable PayLink user stories for FR-1–FR-14, including Given/When/Then acceptance criteria and ambiguity defaults. | Added 17 stories and a questions/defaults section to `docs/requirements.md`; review suggested defaults before implementation. | TODO (Sayed) |
+| 2026-11-22 | Alaa Okasha | DevOps | GitHub Copilot | Generate a placeholder CI workflow for the repo before the stack was chosen | ci.yml with TODO echo steps | Fixed: `run: echo "TODO: ..."` is invalid YAML (": " inside an unquoted value), so every CI run failed |
+| 2026-11-23 | Alaa Okasha | DevOps | ChatGPT | Role: senior DevOps engineer. Context: empty NestJS 12 app + PostgreSQL 16, our package.json/main.ts/app.module.ts/.env.example. Constraints: TypeORM via env vars without synchronize, Terminus `/health` checking the DB, multi-stage Dockerfile (node:24-alpine, non-root), compose with db healthcheck and `db` hostname, no secrets. Output: install commands, files by path, verify commands, assumptions. | TypeORM config, Terminus `/health`, multi-stage Dockerfile, compose with db healthcheck | Fixed: removed AppController from AppModule but left its files and an e2e test expecting `GET /`; removed them |
+| 2026-11-24 | Alaa Okasha | DevOps | ChatGPT | Role: CI/CD engineer. Context: NestJS 12, oxlint, Jest, our package.json/Dockerfile/health controller and the failing ci.yml. Constraints: job `build-lint-test` on push and PRs, Node 24, lint/build/test/docker build, one Jest test mocking Terminus (no DB), delete unused AppController files, explain the YAML error. Output: workflow, test file, package.json changes, one line per step. | ci.yml (lint, build, test, docker build) and a Jest test mocking Terminus; explained the YAML error | Fixed: test placed in `src/health/` but controller was in `src/`, so the import failed and `npm test` broke; moved controller. Also skipped the requested cleanup of unused AppController files; removed manually |
