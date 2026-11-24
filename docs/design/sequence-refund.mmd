@@ -1,6 +1,45 @@
-%% Refund sequence — replace participants and messages with the agreed flow.
 sequenceDiagram
-    actor Customer
-    participant Paylink
-    Customer->>Paylink: TODO: request refund
-    Paylink-->>Customer: TODO: return refund result
+    autonumber
+    actor Customer as Customer (Sara)
+    participant PaymentSvc as Payment Processing Service
+    participant BillerAdapter as AquaCo Adapter (SOAP/XML)
+    participant ExternalBiller as AquaCo Mock Server
+    participant Wallet as Accounts & Wallet Service
+    participant Ledger as Ledger Engine
+    participant Audit as Audit Service
+    participant Notify as Notification Service
+
+    Note over Customer, ExternalBiller: Context: Payment is in SentToBiller state. 352.50 EGP is in held balance.
+
+    %% 1. Biller Refusal
+    PaymentSvc->>BillerAdapter: pay(paymentRef: "PAY-10023", amount: 350.00 EGP)
+    BillerAdapter->>ExternalBiller: POST /soap/water-service (SOAP XML payload)
+    ExternalBiller-->>BillerAdapter: 400 Fault (Code: "AQUA_OVERPAY_ERR", Message: "Amount exceeds bill due")
+    BillerAdapter-->>PaymentSvc: BillerRefusalResult (error: "OVERPAYMENT_REJECTED", billerCode: "AQUA_OVERPAY_ERR")
+
+    %% 2. Transition to Failed
+    Note over PaymentSvc: 1. State Transition: SentToBiller -> Failed
+    PaymentSvc->>PaymentSvc: transitionTo(FAILED, reason: "OVERPAYMENT_REJECTED")
+    PaymentSvc->>Audit: log(who: SYSTEM, action: PAYMENT_FAILED, reason: "OVERPAYMENT_REJECTED", ref: "PAY-10023")
+
+    %% 3. Hold Release via Ledger
+    Note over PaymentSvc, Ledger: 2. Release Reserved Hold Back to Available Balance
+    PaymentSvc->>Wallet: releaseHold(walletId, amount: 352.50 EGP, ref: "PAY-10023")
+    Wallet->>Ledger: recordEntry(RELEASE_HOLD, amount: 352.50 EGP, balanceType: AVAILABLE, ref: "PAY-10023")
+    Ledger-->>Wallet: LedgerEntryCreated (id: "LEDG-5502", immutable)
+    Wallet->>Wallet: heldBalance -= 352.50 EGP (now 0.00 EGP)<br/>availableBalance += 352.50 EGP (restored)
+    Wallet->>Wallet: Invariant check (availableBalance + heldBalance == ledger sum)
+    Wallet-->>PaymentSvc: HoldReleasedSuccessfully
+
+    %% 4. Transition to Refunded
+    Note over PaymentSvc: 3. State Transition: Failed -> Refunded (Final)
+    PaymentSvc->>PaymentSvc: transitionTo(REFUNDED)
+    PaymentSvc->>Audit: log(who: SYSTEM, action: HOLD_RELEASED, amount: 352.50, why: "PAY-10023")
+
+    %% 5. Notification
+    Note over PaymentSvc, Customer: 4. Clear Customer Notification
+    PaymentSvc->>Notify: dispatchNotification(recipient: Sara, status: REFUNDED, reason: "Biller rejected payment: overpayment not allowed")
+    Notify->>Customer: SMS ("PayLink: Payment to AquaCo failed (biller rejected amount). 352.50 EGP returned to your wallet.")
+    Notify->>Customer: Push Notification ("Payment Failed: 352.50 EGP refunded to your available balance")
+
+    Note over Customer, Notify: Completed, Rejected, and Refunded are terminal states. Unknown is never refunded automatically.
