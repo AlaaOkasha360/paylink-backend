@@ -1,6 +1,15 @@
 # Prompt Log
 
+<<<<<<< HEAD
+> Shared team log. Member 4 consolidates entries from all members.
+
+| Date | Member | Tool/model | Prompt or task | Output used / notes |
+| --- | --- | --- | --- | --- |
+| 2026-11-22 | Sayed Mamdouh | GitHub Copilot | Complete Member 1 requirements pack: original problem summary, stakeholders, FR-1–FR-14 user stories, priorities, and ambiguity decisions. | Updated `docs/requirements.md` with 17 testable stories, scope/terminology, and working decisions/open questions; generated the PDF deliverable. |
+
+=======
 > Shared team log. Member 4 consolidates entries from all members. Use structured prompts (role, context, constraints, output format), honest verdicts (accepted, fixed, or rejected with a reason), at least 5 entries, and at least 2 entries where the first AI answer was wrong.
+>>>>>>> e4959c86d47004b8ef2845cca9ae7deea4281a94
 
 | Date | Author | Stage | Tool and model | Prompt | Summary of answer | Verdict (accepted, fixed, rejected) and why |
 | --- | --- | --- | --- | --- | --- | --- |

@@ -1,13 +1,23 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { TerminusModule } from '@nestjs/terminus';
-import { HealthController } from './health/health.controller';
+import { loadPayLinkConfig } from './lib/config/app.config';
+import { HealthModule } from './app/health/health.module';
+import { AccountsWalletModule } from './app/accounts-wallet/accounts-wallet.module';
+import { BillerCatalogModule } from './app/biller-catalog/biller-catalog.module';
+import { FeesCommissionsModule } from './app/fees-commissions/fees-commissions.module';
+import { AuditModule } from './app/audit/audit.module';
+import { ReconciliationModule } from './app/reconciliation/reconciliation.module';
+import { PaymentProcessingModule } from './app/payment-processing/payment-processing.module';
+import { FraudChecksModule } from './app/fraud-checks/fraud-checks.module';
+import { BillerIntegrationModule } from './app/biller-integration/biller-integration.module';
+import { NotificationsModule } from './app/notifications/notifications.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      load: [loadPayLinkConfig],
     }),
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
@@ -23,9 +33,16 @@ import { HealthController } from './health/health.controller';
         synchronize: false,
       }),
     }),
-    TerminusModule,
+    HealthModule,
+    AccountsWalletModule,
+    BillerCatalogModule,
+    FeesCommissionsModule,
+    AuditModule,
+    ReconciliationModule,
+    PaymentProcessingModule,
+    FraudChecksModule,
+    BillerIntegrationModule,
+    NotificationsModule,
   ],
-  controllers: [HealthController],
-  providers: [],
 })
 export class AppModule {}

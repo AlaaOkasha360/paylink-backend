@@ -1,4 +1,4 @@
-// src/health/health.controller.spec.ts
+// src/app/health/controller/health.controller.spec.ts
 import { HealthController } from './health.controller';
 import {
   HealthCheckService,
