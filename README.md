@@ -1,20 +1,38 @@
-# Paylink Backend
+# PayLink Backend
 
-Backend project scaffold for the Paylink bill-payment platform.
+Backend for the PayLink bill-payment and wallet platform (Year Work Project).
 
-## Repository layout
+## Stack (fixed for Phase 2)
 
-- `src/` — application modules (accounts/wallet, biller catalog, payment processing, biller integration, fees/commissions, notifications, fraud checks, and reconciliation).
-- `mock-billers/` — Phase 2 mock integrations for Electroco, Aquaco, and Topupnet.
-- `migrations/` — database schema migrations.
-- `tests/` — automated tests (or place tests alongside modules if preferred by the chosen framework).
-- `docs/requirements.md` — requirements drafted by Members 1 and 2.
-- `docs/prompt-log.md` — shared prompt log, consolidated by Member 4.
-- `docs/design/` — Mermaid source diagrams maintained by Member 3.
-- `docs/adr/` — architecture decision records for Phase 2.
+- NestJS 12 (TypeScript, Node 24), PostgreSQL 16, TypeORM
+- Lint: oxlint · Tests: Jest · CI: GitHub Actions (`build-lint-test`)
 
 ## Getting started
 
-The implementation stack and commands have not been selected yet. Add the stack-specific setup, build, lint, and test instructions here once decided. The CI workflow currently contains corresponding placeholders.
+```bash
+cp .env.example .env
+docker compose up --build
+curl localhost:3000/health   # {"status":"ok", ... "database":{"status":"up"}}
+```
 
-Copy `.env.example` to `.env` for local configuration and replace example values as needed. Do not commit secrets.
+Local development without Docker:
+
+```bash
+npm ci
+npm run lint && npm run build && npm test
+```
+
+Do not commit `.env` or real secrets.
+
+## Repository layout
+
+- `src/health/` — `/health` endpoint (checks the database connection).
+- `src/<module>/` — application modules (accounts/wallet, biller catalog, payment processing, biller integration, fees/commissions, notifications, fraud checks, reconciliation); implemented in Phase 2.
+- `src/**/*.spec.ts` — unit tests live next to the code they test.
+- `mock-billers/` — Phase 2 mock integrations for ElectroCo, AquaCo and TopUpNet.
+- `migrations/` — database schema migrations.
+- `docs/requirements.md` — problem summary, stakeholders, user stories, NFRs, ambiguities (Members 1 and 2).
+- `docs/design/` — Mermaid diagram sources; rendered images in `docs/design/images/` (Member 3).
+- `docs/prompt-log.md` — shared prompt log, consolidated by Member 4.
+- `docs/adr/` — architecture decision records (Phase 2).
+- `.github/workflows/ci.yml` — lint, build, test and Docker build on every push and PR.
