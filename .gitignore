@@ -24,3 +24,6 @@ coverage/
 .DS_Store
 Thumbs.db
 *.tsbuildinfo
+
+# Generated PDF build artifacts
+/build/
