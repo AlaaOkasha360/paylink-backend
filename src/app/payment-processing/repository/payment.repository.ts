@@ -19,6 +19,7 @@ export interface Activity {
 }
 
 export class DuplicatePaymentError extends Error {}
+export class ConcurrentStatusChangeError extends Error {}
 
 /** Statuses that count towards the daily limit. */
 export const SPENDING_STATUSES: PaymentStatus[] = [

@@ -44,4 +44,20 @@ describe('PaymentTransitions', () => {
     expect(payment.status).toBe(PaymentStatus.UNKNOWN);
     expect(logs).toHaveLength(0);
   });
+
+  it('leaves the payment unchanged when saving fails', async () => {
+    const repository = {
+      saveStatus: async () => {
+        throw new Error('database down');
+      },
+    } as unknown as PaymentRepository;
+    const service = new PaymentTransitions(repository, new FakeClock());
+    const payment = { id: 'p1', status: PaymentStatus.INITIATED, failureReason: null } as Payment;
+
+    await expect(service.apply(payment, PaymentEventType.REJECT, 'SYSTEM', 'X')).rejects.toThrow(
+      'database down',
+    );
+    expect(payment.status).toBe(PaymentStatus.INITIATED);
+    expect(payment.failureReason).toBeNull();
+  });
 });
