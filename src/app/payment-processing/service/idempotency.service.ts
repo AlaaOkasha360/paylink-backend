@@ -1,23 +1,11 @@
-import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { TransactionRunner } from '../../../lib/db/transaction-runner';
 import { DomainError } from '../../../lib/error/domain.error';
-import { Money } from '../../../lib/utils/money';
+import { hashRequest } from '../domain/idempotency/request-hash';
 import type { Payment } from '../model/payment.entity';
 import { PaymentRepository } from '../repository/payment.repository';
 
 const MAX_KEY_LENGTH = 255;
-
-/** JSON with sorted keys and normalised money, so only a real change alters the hash. */
-function canonical(value: unknown): string {
-  if (value instanceof Money) return JSON.stringify(value.toDecimalString());
-  if (value === null || typeof value !== 'object') return JSON.stringify(value);
-  const entries = Object.entries(value)
-    .filter(([, field]) => field !== undefined)
-    .sort(([a], [b]) => (a < b ? -1 : 1))
-    .map(([name, field]) => `${JSON.stringify(name)}:${canonical(field)}`);
-  return `{${entries.join(',')}}`;
-}
 
 /** A key is scoped to one customer. Only bill payment creates payments, so that is the operation. */
 @Injectable()
@@ -28,7 +16,7 @@ export class IdempotencyService {
   ) {}
 
   hash(request: object): string {
-    return createHash('sha256').update(canonical(request)).digest('hex');
+    return hashRequest(request);
   }
 
   /** The original payment of this key, or null when the key is new. */
