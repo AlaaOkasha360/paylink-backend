@@ -20,6 +20,8 @@ Verify the service is up:
 curl localhost:3000/health   # {"status":"ok", ... "database":{"status":"up"}}
 ```
 
+API documentation (Swagger UI): <http://localhost:3000/docs> (OpenAPI JSON at `/docs-json`).
+
 Local development without Docker:
 
 ```bash
