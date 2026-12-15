@@ -19,6 +19,7 @@ import {
 
 const ACCOUNT_BLOCKED: FraudRejectionReason = 'ACCOUNT_BLOCKED';
 const VELOCITY_EXCEEDED: FraudRejectionReason = 'VELOCITY_EXCEEDED';
+const VELOCITY_BLOCKED: FraudRejectionReason = 'VELOCITY_BLOCKED';
 
 @Injectable()
 export class TypeOrmPaymentRepository extends PaymentRepository {
@@ -116,7 +117,8 @@ export class TypeOrmPaymentRepository extends PaymentRepository {
            ::numeric(14,2)::text AS spent_today,
          COUNT(*) FILTER (
            WHERE created_at > $3 AND status <> 'INITIATED'
-             AND failure_reason IS DISTINCT FROM $6)::int AS payments_in_window,
+             AND failure_reason IS DISTINCT FROM $6
+             AND failure_reason IS DISTINCT FROM $8)::int AS payments_in_window,
          MAX(created_at) FILTER (
            WHERE failure_reason = $7 AND created_at > $4) AS velocity_blocked_at
        FROM payments
@@ -130,6 +132,7 @@ export class TypeOrmPaymentRepository extends PaymentRepository {
         SPENDING_STATUSES,
         ACCOUNT_BLOCKED,
         VELOCITY_EXCEEDED,
+        VELOCITY_BLOCKED,
       ],
     );
     const [row] = rows;
