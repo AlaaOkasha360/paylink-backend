@@ -1,4 +1,4 @@
-import { Column, Entity, PrimaryColumn, Unique } from 'typeorm';
+import { Check, Column, Entity, PrimaryColumn, Unique } from 'typeorm';
 import { moneyTransformer } from '../../../lib/db/money.transformer';
 import { Money } from '../../../lib/utils/money';
 import { PaymentStatus } from '../enum/payment-status.enum';
@@ -6,6 +6,12 @@ import { PaymentStatus } from '../enum/payment-status.enum';
 const money = { type: 'numeric', precision: 14, scale: 2, transformer: moneyTransformer } as const;
 
 @Entity('payments')
+@Check(
+  'chk_payments_status',
+  `status IN (${Object.values(PaymentStatus)
+    .map((status) => `'${status}'`)
+    .join(', ')})`,
+)
 @Unique('uq_payments_idempotency', ['accountId', 'idempotencyKey'])
 export class Payment {
   @PrimaryColumn('uuid')

@@ -24,17 +24,17 @@ export class PaymentTransitions {
     const toStatus = nextStatus(fromStatus, event); // throws before anything changes
     const now = this.clock.now();
 
-    payment.status = toStatus;
-    payment.updatedAt = now;
-    if (reason) payment.failureReason = reason;
+    const changes = {
+      status: toStatus,
+      updatedAt: now,
+      failureReason: reason ?? payment.failureReason,
+    };
 
-    await this.payments.saveStatus(payment, {
-      paymentId: payment.id,
-      fromStatus,
-      toStatus,
-      triggerEvent,
-      reason,
-      createdAt: now,
-    });
+    await this.payments.saveStatus(
+      { id: payment.id, ...changes },
+      { paymentId: payment.id, fromStatus, toStatus, triggerEvent, reason, createdAt: now },
+    );
+    // Only after the save: a failed save must not leave the object in the new status.
+    Object.assign(payment, changes);
   }
 }

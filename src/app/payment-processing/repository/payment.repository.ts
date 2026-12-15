@@ -5,6 +5,8 @@ import type { Payment } from '../model/payment.entity';
 
 export type NewStatusLog = Omit<PaymentStatusLog, 'id' | 'seq'>;
 
+export type StatusUpdate = Pick<Payment, 'id' | 'status' | 'failureReason' | 'updatedAt'>;
+
 export interface ActivityQuery {
   accountId: string;
   dayStart: Date;
@@ -37,7 +39,7 @@ export abstract class PaymentRepository {
   abstract findByReference(reference: string): Promise<Payment | null>;
   /** Locks the row until the surrounding transaction ends. */
   abstract findByReferenceForUpdate(reference: string): Promise<Payment | null>;
-  abstract saveStatus(payment: Payment, log: NewStatusLog): Promise<void>;
+  abstract saveStatus(payment: StatusUpdate, log: NewStatusLog): Promise<void>;
   abstract history(paymentId: string): Promise<PaymentStatusLog[]>;
   abstract listByAccount(accountId: string, limit: number, offset: number): Promise<Payment[]>;
   abstract listByBiller(billerCode: string, from: Date, to: Date): Promise<Payment[]>;

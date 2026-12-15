@@ -22,7 +22,10 @@ CREATE TABLE payments (
   retry_count       int NOT NULL DEFAULT 0,
   created_at        timestamptz NOT NULL,
   updated_at        timestamptz NOT NULL,
-  CONSTRAINT uq_payments_idempotency UNIQUE (account_id, idempotency_key)
+  CONSTRAINT uq_payments_idempotency UNIQUE (account_id, idempotency_key),
+  CONSTRAINT chk_payments_status CHECK (status IN (
+    'INITIATED', 'FUNDS_HELD', 'SENT_TO_BILLER', 'COMPLETED',
+    'FAILED', 'UNKNOWN', 'REJECTED', 'REFUNDED'))
 );
 CREATE INDEX idx_payments_account_created ON payments (account_id, created_at);
 CREATE INDEX idx_payments_biller_created ON payments (biller_code, created_at);

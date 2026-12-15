@@ -2,18 +2,23 @@ import { Injectable } from '@nestjs/common';
 import { Between } from 'typeorm';
 import { TransactionRunner } from '../../../lib/db/transaction-runner';
 import { Money } from '../../../lib/utils/money';
+import type { FraudRejectionReason } from '../../fraud-checks/interface/fraud-checks.port';
+import type { PaymentStatus } from '../enum/payment-status.enum';
 import { PaymentStatusLog } from '../model/payment-status-log.entity';
 import { Payment } from '../model/payment.entity';
 import {
   Activity,
   ActivityQuery,
+  ConcurrentStatusChangeError,
   DuplicatePaymentError,
   NewStatusLog,
   PaymentRepository,
   SPENDING_STATUSES,
+  StatusUpdate,
 } from './payment.repository';
 
-const UNIQUE_VIOLATION = '23505';
+const ACCOUNT_BLOCKED: FraudRejectionReason = 'ACCOUNT_BLOCKED';
+const VELOCITY_EXCEEDED: FraudRejectionReason = 'VELOCITY_EXCEEDED';
 
 @Injectable()
 export class TypeOrmPaymentRepository extends PaymentRepository {
@@ -21,23 +26,29 @@ export class TypeOrmPaymentRepository extends PaymentRepository {
     super();
   }
 
-  async insert(payment: Payment): Promise<void> {
-    const manager = this.transaction.manager();
-    try {
-      await manager.insert(Payment, payment);
-    } catch (error) {
-      if ((error as { code?: string }).code === UNIQUE_VIOLATION) {
-        throw new DuplicatePaymentError();
-      }
-      throw error;
-    }
-    await manager.insert(PaymentStatusLog, {
-      paymentId: payment.id,
-      fromStatus: null,
-      toStatus: payment.status,
-      triggerEvent: 'SYSTEM',
-      reason: null,
-      createdAt: payment.createdAt,
+  insert(payment: Payment): Promise<void> {
+    return this.transaction.run(async () => {
+      const manager = this.transaction.manager();
+      // ON CONFLICT DO NOTHING: a unique violation would abort the whole Postgres
+      // transaction and the caller could no longer read the existing payment.
+      const result = await manager
+        .createQueryBuilder()
+        .insert()
+        .into(Payment)
+        .values(payment)
+        .orIgnore()
+        .returning('id')
+        .execute();
+      if ((result.raw as unknown[]).length === 0) throw new DuplicatePaymentError();
+
+      await manager.insert(PaymentStatusLog, {
+        paymentId: payment.id,
+        fromStatus: null,
+        toStatus: payment.status,
+        triggerEvent: 'SYSTEM',
+        reason: null,
+        createdAt: payment.createdAt,
+      });
     });
   }
 
@@ -58,15 +69,18 @@ export class TypeOrmPaymentRepository extends PaymentRepository {
     });
   }
 
-  async saveStatus(payment: Payment, log: NewStatusLog): Promise<void> {
-    const manager = this.transaction.manager();
-    const { status, failureReason, updatedAt } = payment;
-    await manager.update(
-      Payment,
-      { id: payment.id },
-      { status, failureReason, updatedAt },
-    );
-    await manager.insert(PaymentStatusLog, log);
+  saveStatus(payment: StatusUpdate, log: NewStatusLog): Promise<void> {
+    return this.transaction.run(async () => {
+      const manager = this.transaction.manager();
+      const { status, failureReason, updatedAt } = payment;
+      const result = await manager.update(
+        Payment,
+        { id: payment.id, status: log.fromStatus as PaymentStatus },
+        { status, failureReason, updatedAt },
+      );
+      if (result.affected !== 1) throw new ConcurrentStatusChangeError();
+      await manager.insert(PaymentStatusLog, log);
+    });
   }
 
   history(paymentId: string) {
@@ -102,13 +116,21 @@ export class TypeOrmPaymentRepository extends PaymentRepository {
            ::numeric(14,2)::text AS spent_today,
          COUNT(*) FILTER (
            WHERE created_at > $3 AND status <> 'INITIATED'
-             AND failure_reason IS DISTINCT FROM 'ACCOUNT_BLOCKED')::int AS payments_in_window,
+             AND failure_reason IS DISTINCT FROM $6)::int AS payments_in_window,
          MAX(created_at) FILTER (
-           WHERE failure_reason = 'VELOCITY_EXCEEDED' AND created_at > $4) AS velocity_blocked_at
+           WHERE failure_reason = $7 AND created_at > $4) AS velocity_blocked_at
        FROM payments
        WHERE account_id = $1
          AND created_at >= LEAST($2::timestamptz, $3::timestamptz, $4::timestamptz)`,
-      [accountId, dayStart, windowStart, blockStart, SPENDING_STATUSES],
+      [
+        accountId,
+        dayStart,
+        windowStart,
+        blockStart,
+        SPENDING_STATUSES,
+        ACCOUNT_BLOCKED,
+        VELOCITY_EXCEEDED,
+      ],
     );
     const [row] = rows;
     return {

@@ -28,6 +28,10 @@ export class TypeOrmTransactionRunner extends TransactionRunner {
   }
 
   async lockAccount(accountId: string): Promise<void> {
+    // An xact lock taken outside a transaction is released at once, so fail loudly.
+    if (!this.context.getStore()) {
+      throw new Error('lockAccount must be called inside run()');
+    }
     await this.manager().query(
       'SELECT pg_advisory_xact_lock(hashtext($1))',
       [accountId],
