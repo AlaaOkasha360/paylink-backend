@@ -8,3 +8,13 @@ export enum PaymentStatus {
   REJECTED = 'REJECTED',
   REFUNDED = 'REFUNDED',
 }
+
+export enum PaymentEventType {
+  HOLD_FUNDS = 'holdFunds',
+  REJECT = 'reject',
+  SEND = 'send',
+  CONFIRM = 'confirm',
+  REFUSE = 'refuse',
+  TIMEOUT = 'timeout',
+  RELEASE = 'release',
+}
