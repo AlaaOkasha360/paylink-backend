@@ -30,11 +30,13 @@ describe('InMemoryDomainEventBus', () => {
     eventBus.subscribe<PaymentCompletedEvent>(
       'PaymentCompleted',
       failingHandler,
+      'test',
     );
 
     eventBus.subscribe<PaymentCompletedEvent>(
       'PaymentCompleted',
       successfulHandler,
+      'test',
     );
 
     await expect(eventBus.publish(event)).resolves.toBeUndefined();
@@ -57,7 +59,11 @@ describe('InMemoryDomainEventBus', () => {
         }),
     );
 
-    eventBus.subscribe<PaymentCompletedEvent>('PaymentCompleted', slowHandler);
+    eventBus.subscribe<PaymentCompletedEvent>(
+      'PaymentCompleted',
+      slowHandler,
+      'test',
+    );
 
     await eventBus.publish(event);
 
@@ -74,7 +80,11 @@ describe('InMemoryDomainEventBus', () => {
   it('should not execute handlers for different event types', async () => {
     const handler = jest.fn();
 
-    eventBus.subscribe<PaymentCompletedEvent>('PaymentCompleted', handler);
+    eventBus.subscribe<PaymentCompletedEvent>(
+      'PaymentCompleted',
+      handler,
+      'test',
+    );
 
     await eventBus.publish({
       type: 'PaymentUnknown',

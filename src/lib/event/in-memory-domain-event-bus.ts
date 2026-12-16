@@ -16,6 +16,7 @@ export class InMemoryDomainEventBus implements DomainEventBus {
   subscribe<T extends DomainEvent>(
     eventName: DomainEventName,
     handler: DomainEventHandler<T>,
+    _consumerName: string,
   ): void {
     const eventHandlers = this.handlers.get(eventName) ?? new Set();
 

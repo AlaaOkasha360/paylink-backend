@@ -21,6 +21,24 @@ services:
       retries: 10
       start_period: 5s
 
+  broker:
+    image: rabbitmq:4-management-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${BROKER_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${BROKER_DEFAULT_PASS}
+    ports:
+      - "${BROKER_PORT:-5672}:5672"
+      - "${BROKER_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
   app:
     build:
       context: .
@@ -28,11 +46,16 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    environment:
+      EVENT_BUS_DRIVER: rabbitmq
     ports:
       - "${APP_PORT:-3000}:${APP_PORT:-3000}"
     depends_on:
       db:
         condition: service_healthy
+      broker:
+        condition: service_healthy
 
 volumes:
   postgres_data:
+  rabbitmq_data:

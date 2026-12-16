@@ -5,6 +5,7 @@ import type { DomainEventBus } from '../../../lib/event/domain-event-bus.port';
 import type { PaymentFailedEvent } from '../../../lib/event/domain-events';
 
 import { NotificationService } from '../service/notification.service';
+import { NOTIFICATIONS_CONSUMER } from './consumer-name';
 import { paymentFailedTemplate } from '../template/payment-failed.template';
 
 @Injectable()
@@ -17,8 +18,10 @@ export class PaymentFailedObserver implements OnModuleInit {
   ) {}
 
   onModuleInit(): void {
-    this.eventBus.subscribe<PaymentFailedEvent>('PaymentFailed', (event) =>
-      this.notificationService.handle(event, paymentFailedTemplate),
+    this.eventBus.subscribe<PaymentFailedEvent>(
+      'PaymentFailed',
+      (event) => this.notificationService.handle(event, paymentFailedTemplate),
+      NOTIFICATIONS_CONSUMER,
     );
   }
 }

@@ -33,6 +33,7 @@ describe('PaymentCompletedObserver', () => {
     expect(subscribe).toHaveBeenCalledWith(
       'PaymentCompleted',
       expect.any(Function),
+      'notifications',
     );
   });
 
