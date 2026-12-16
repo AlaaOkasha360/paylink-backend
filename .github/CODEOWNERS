@@ -1,29 +1,32 @@
 # PayLink Phase 2 Code Owners
-# Replace placeholder handles with each teammate's real GitHub @username.
+# Each folder's owner is requested automatically as a reviewer.
 
 # Member 1 (Sayed) — Quality & DevOps Lead: Wallet, Catalog, Fees, Audit, Reconciliation
-/src/app/accounts-wallet/      @member1-sayed
-/src/app/biller-catalog/       @member1-sayed
-/src/app/fees-commissions/     @member1-sayed
-/src/app/audit/                @member1-sayed
-/src/app/reconciliation/       @member1-sayed
-/src/lib/db/migrations/        @member1-sayed
-/src/lib/utils/                @member1-sayed
+/src/app/accounts-wallet/      @sayed260
+/src/app/biller-catalog/       @sayed260
+/src/app/fees-commissions/     @sayed260
+/src/app/audit/                @sayed260
+/src/app/reconciliation/       @sayed260
+/src/lib/db/migrations/        @sayed260
+/src/lib/utils/                @sayed260
 
 # Member 2 (Hana) — Payment Engine Lead: Payment Processing & Fraud Checks
-/src/app/payment-processing/   @member2-hana
-/src/app/fraud-checks/         @member2-hana
+/src/app/payment-processing/   @HANA-AHMEDD
+/src/app/fraud-checks/         @HANA-AHMEDD
 
 # Member 3 (Abdelsalam) — Requirements & Product Lead: Biller Integration & Mock Billers
-/src/app/biller-integration/   @member3-abdelsalam
-/mock-billers/                 @member3-abdelsalam
+/src/app/biller-integration/   @3bsa1am
+/mock-billers/                 @3bsa1am
 
 # Member 4 (Alaa) — Architecture Lead: Notifications, Health, Providers, Broker, Docker, CI/CD, ADRs
-/src/app/notifications/        @member4-alaa
-/src/app/health/               @member4-alaa
-/src/pkg/                      @member4-alaa
-/docker/                       @member4-alaa
-/.github/workflows/            @member4-alaa
-/docs/adr/                     @member4-alaa
-/docs/deployment/              @member4-alaa
-/test/load/                    @member4-alaa
+/src/app/notifications/        @AlaaOkasha360
+/src/app/health/               @AlaaOkasha360
+/src/pkg/                      @AlaaOkasha360
+/docker/                       @AlaaOkasha360
+/.github/workflows/            @AlaaOkasha360
+/docs/adr/                     @AlaaOkasha360
+/docs/deployment/              @AlaaOkasha360
+/test/load/                    @AlaaOkasha360
+/docker-compose.yml            @AlaaOkasha360
+/Dockerfile                    @AlaaOkasha360
+/scripts/                      @AlaaOkasha360
