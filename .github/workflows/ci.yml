@@ -1,4 +1,11 @@
 # .github/workflows/ci.yml
+#
+# Every push and every pull request to main:
+#   build-lint-test  lint, build, all tests with coverage (fails under 70%)
+#   images           builds every Docker image in docker-compose.yml
+# Push to main only:
+#   deploy           deploys the full stack on the team laptop (self-hosted
+#                    runner), checks /health and rolls back if it fails
 name: CI
 
 on:
@@ -6,12 +13,14 @@ on:
   pull_request:
     branches:
       - main
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   build-lint-test:
+    # This exact name is a required status check on main: do not rename it.
     runs-on: ubuntu-latest
 
     steps:
@@ -33,8 +42,85 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Test
-        run: npm test
+      # Unit, integration and hard-case tests. No database or broker is needed:
+      # EVENT_BUS_DRIVER defaults to "memory" and repositories are mocked.
+      # jest.config.ts fails the run if line coverage of src/app/**/domain and
+      # src/app/**/service drops below 70%.
+      - name: Test with coverage (gate 70%)
+        run: >-
+          npm run test:cov --
+          --ci
+          --coverageReporters=text
+          --coverageReporters=lcov
+          --coverageReporters=json-summary
 
-      - name: Build Docker image
-        run: docker build -t paylink:ci .
+      - name: Coverage summary
+        if: always()
+        run: |
+          if [ -f coverage/coverage-summary.json ]; then
+            node -e '
+              const t = require("./coverage/coverage-summary.json").total;
+              const row = (k) => `| ${k} | ${t[k].pct}% | ${t[k].covered}/${t[k].total} |`;
+              console.log("## Coverage (domain + service code, gate: 70% lines)");
+              console.log("| Metric | % | Covered |");
+              console.log("|---|---|---|");
+              ["lines", "statements", "functions", "branches"].forEach((k) => console.log(row(k)));
+            ' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: coverage/
+          retention-days: 14
+
+  images:
+    needs: build-lint-test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # docker compose reads .env (env_file) even to build.
+      - name: Create .env from the example
+        run: cp .env.example .env
+
+      - name: Build all images (app + 3 mock billers)
+        run: docker compose build
+
+      - name: List built images
+        run: docker images --format 'table {{.Repository}}\t{{.Tag}}\t{{.Size}}' | grep -E 'REPOSITORY|paylink'
+
+  deploy:
+    # Never on pull requests: the runner is a team laptop, and PR code must not
+    # run there before review.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: images
+    runs-on: [self-hosted, linux, paylink]
+    concurrency:
+      group: local-deploy
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Builds, starts the stack, waits for healthy containers, calls /health,
+      # and rolls the app back to the previous image if anything fails.
+      # Manual rollback: docs/deployment/rollback.md
+      - name: Deploy and health check (automatic rollback on failure)
+        run: ./scripts/deploy.sh
+
+      - name: Deployment summary
+        if: always()
+        run: |
+          {
+            echo "## Local deployment (${GITHUB_SHA::7})"
+            echo '```'
+            docker compose -p paylink ps --format 'table {{.Service}}\t{{.Status}}'
+            echo '```'
+            echo "Health: $(curl -s http://localhost:3000/health || echo unreachable)"
+          } >> "$GITHUB_STEP_SUMMARY"
