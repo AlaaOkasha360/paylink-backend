@@ -6,6 +6,7 @@ import { HTTP_CLIENT_PORT } from '../../pkg/http-client/http-client.port';
 import { AquaCoAdapter } from './adapter/aquaco/aquaco.adapter';
 import { ElectroCoAdapter } from './adapter/electroco/electroco.adapter';
 import { TopUpNetAdapter } from './adapter/topupnet/topupnet.adapter';
+import { RetrySchedulerService } from './command/retry-scheduler.service';
 import { TopUpNetCallbackController } from './controller/topupnet-callback.controller';
 import {
   BILLER_ADAPTER_REGISTRY,
@@ -47,6 +48,7 @@ import { TopUpNetCallbackService } from './service/topupnet-callback.service';
       useExisting: BillerAdapterFactory,
     },
     TopUpNetCallbackService,
+    RetrySchedulerService,
   ],
   exports: [
     DI_TOKENS.BILLER_ADAPTER_FACTORY,
@@ -54,6 +56,7 @@ import { TopUpNetCallbackService } from './service/topupnet-callback.service';
     BillerResilienceService,
     BillerCallbackLogRepository,
     TopUpNetCallbackService,
+    RetrySchedulerService,
   ],
 })
 export class BillerIntegrationModule {}
