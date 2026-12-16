@@ -1,0 +1,61 @@
+# .github/workflows/load-test.yml
+#
+# NFR-2: 100 payments per second for 60 seconds against the mock billers.
+# Manual only (Actions tab -> "Load test" -> Run workflow), on the self-hosted
+# runner, against the stack that the CI "deploy" job keeps running there.
+# The result is uploaded as the "load-test-results" artifact.
+name: Load test
+
+on:
+  workflow_dispatch:
+    inputs:
+      rate:
+        description: Payments per second
+        default: '100'
+      duration:
+        description: Duration (k6 format, e.g. 60s)
+        default: 60s
+      wallets:
+        description: Number of wallets to spread the load over
+        default: '200'
+
+permissions:
+  contents: read
+
+jobs:
+  load-test:
+    runs-on: [self-hosted, linux, paylink]
+    concurrency:
+      group: local-deploy
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Check the deployed stack is healthy
+        run: curl -fsS http://localhost:3000/health
+
+      - name: Run k6
+        env:
+          RATE: ${{ inputs.rate }}
+          DURATION: ${{ inputs.duration }}
+          WALLETS: ${{ inputs.wallets }}
+        run: ./scripts/load-test.sh
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## NFR-2 load test"
+            echo '```json'
+            cat test/load/results/summary.json 2>/dev/null || echo '{"measured": false}'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: load-test-results
+          path: test/load/results/
