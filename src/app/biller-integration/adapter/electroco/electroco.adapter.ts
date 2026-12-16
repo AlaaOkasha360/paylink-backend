@@ -13,6 +13,7 @@ import type {
 } from '../../interface/biller-adapter.port';
 import { BillerResilienceService } from '../../service/resilience.service';
 import { ElectroCoV1Adapter } from './v1/electroco-v1.adapter';
+import { ElectroCoV2Adapter } from './v2/electroco-v2.adapter';
 
 /**
  * ElectroCo Adapter entry point.
@@ -31,7 +32,20 @@ export class ElectroCoAdapter implements BillerAdapter {
   ) {
     const billers = configService.get<PayLinkConfig['billers']>('billers');
     const baseUrl = billers?.electrocoUrl ?? 'http://electroco:4001';
-    this.delegate = new ElectroCoV1Adapter(baseUrl, httpClient, resilience);
+    const apiVersion = billers?.electrocoApiVersion ?? 'v1';
+
+    if (apiVersion === 'v2') {
+      const signingSecret =
+        billers?.electrocoSigningSecret ?? 'dev_electroco_secret';
+      this.delegate = new ElectroCoV2Adapter(
+        baseUrl,
+        signingSecret,
+        httpClient,
+        resilience,
+      );
+    } else {
+      this.delegate = new ElectroCoV1Adapter(baseUrl, httpClient, resilience);
+    }
   }
 
   inquire(input: BillInquiryInput): Promise<BillInquiryResult> {

@@ -1,25 +1,47 @@
 'use strict';
 
+const crypto = require('node:crypto');
 const http = require('node:http');
 
-function parseBody(req) {
+function readRawBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     req.on('data', (chunk) => chunks.push(chunk));
-    req.on('end', () => {
-      const raw = Buffer.concat(chunks).toString('utf8');
-      if (!raw) {
-        resolve({});
-        return;
-      }
-      try {
-        resolve(JSON.parse(raw));
-      } catch (err) {
-        reject(err);
-      }
-    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
   });
+}
+
+async function parseBody(req) {
+  const raw = await readRawBody(req);
+  if (!raw) return { raw: '', json: {} };
+  return { raw, json: JSON.parse(raw) };
+}
+
+function parseToPiasters(decimalStr) {
+  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(String(decimalStr).trim());
+  if (!match) return 0;
+  const whole = Number(match[1]);
+  const frac = Number((match[2] ?? '').padEnd(2, '0'));
+  return whole * 100 + frac;
+}
+
+function verifyV2Signature(secret, method, path, req, rawBody) {
+  const timestamp = req.headers['x-electroco-timestamp'];
+  const provided = req.headers['x-electroco-signature'];
+  if (typeof timestamp !== 'string' || typeof provided !== 'string') {
+    return false;
+  }
+  const canonical = `${method.toUpperCase()}\n${path}\n${timestamp}\n${rawBody}`;
+  const expected = crypto
+    .createHmac('sha256', secret)
+    .update(canonical, 'utf8')
+    .digest('hex');
+
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
 }
 
 function sendJson(res, statusCode, payload) {
@@ -45,6 +67,9 @@ function delay(ms) {
  */
 function createElectroCoServer(options = {}) {
   const defaultDelayMs = Number(options.defaultDelayMs ?? process.env.DEFAULT_DELAY_MS ?? 0);
+  const signingSecret = String(
+    options.signingSecret ?? process.env.ELECTROCO_SIGNING_SECRET ?? 'dev_electroco_secret',
+  );
 
   const state = {
     delayMs: defaultDelayMs,
@@ -83,7 +108,7 @@ function createElectroCoServer(options = {}) {
     const method = req.method || 'GET';
 
     if (method === 'GET' && url.pathname === '/health') {
-      sendJson(res, 200, { status: 'ok', biller: 'electroco', apiVersion: 'v1' });
+      sendJson(res, 200, { status: 'ok', biller: 'electroco', apiVersions: ['v1', 'v2'] });
       return;
     }
 
@@ -95,7 +120,7 @@ function createElectroCoServer(options = {}) {
       }
       if (method === 'POST' && url.pathname === '/__control/behavior') {
         try {
-          const body = await parseBody(req);
+          const { json: body } = await parseBody(req);
           if (typeof body.delayMs === 'number') state.delayMs = body.delayMs;
           if (typeof body.failAll === 'boolean') state.failAll = body.failAll;
           if (typeof body.failNext === 'boolean') state.failNext = body.failNext;
@@ -118,7 +143,7 @@ function createElectroCoServer(options = {}) {
       }
       if (method === 'POST' && url.pathname === '/__control/bills') {
         try {
-          const body = await parseBody(req);
+          const { json: body } = await parseBody(req);
           if (!body.meterNumber || !body.amount) {
             sendJson(res, 400, { error: 'meterNumber and amount are required' });
             return;
@@ -183,7 +208,7 @@ function createElectroCoServer(options = {}) {
     if (method === 'POST' && url.pathname === '/v1/payments') {
       let body;
       try {
-        body = await parseBody(req);
+        body = (await parseBody(req)).json;
       } catch {
         sendJson(res, 400, { errorCode: 'INVALID_PAYLOAD', message: 'Malformed JSON body' });
         return;
@@ -261,6 +286,127 @@ function createElectroCoServer(options = {}) {
         return;
       }
 
+      sendJson(res, 200, existing);
+      return;
+    }
+
+    // =========================================================================
+    // ElectroCo API v2 (Change Request): new field names, piasters, HMAC-SHA256
+    // =========================================================================
+
+    // v2 Inquiry: GET /v2/accounts/:meterId/invoice
+    const v2InquiryMatch = /^\/v2\/accounts\/([^/]+)\/invoice$/.exec(url.pathname);
+    if (method === 'GET' && v2InquiryMatch) {
+      if (!verifyV2Signature(signingSecret, method, url.pathname, req, '')) {
+        sendJson(res, 401, {
+          decline_code: 'INVALID_SIGNATURE',
+          decline_message: 'HMAC signature verification failed',
+        });
+        return;
+      }
+      const meterId = decodeURIComponent(v2InquiryMatch[1]);
+      state.requests.push({ method, path: url.pathname, meterId, version: 'v2', at: new Date().toISOString() });
+
+      if (state.failAll || state.failNext) {
+        state.failNext = false;
+        sendJson(res, 503, { decline_code: 'SERVICE_UNAVAILABLE', decline_message: 'ElectroCo v2 unavailable' });
+        return;
+      }
+      if (meterId.startsWith('INVALID')) {
+        sendJson(res, 404, { decline_code: 'METER_NOT_FOUND', decline_message: `Meter ${meterId} not found` });
+        return;
+      }
+
+      const bill = state.bills.get(meterId) ?? {
+        meterNumber: meterId,
+        amount: '350.00',
+        customerName: 'ElectroCo Subscriber',
+      };
+      sendJson(res, 200, {
+        meter_id: bill.meterNumber,
+        amount_piasters: parseToPiasters(bill.amount),
+        currency: 'EGP',
+        subscriber_name: bill.customerName,
+        invoice_ref: `ELEC-V2-${bill.meterNumber}`,
+      });
+      return;
+    }
+
+    // v2 Payment: POST /v2/settlements
+    if (method === 'POST' && url.pathname === '/v2/settlements') {
+      let raw;
+      let body;
+      try {
+        const parsed = await parseBody(req);
+        raw = parsed.raw;
+        body = parsed.json;
+      } catch {
+        sendJson(res, 400, { decline_code: 'INVALID_PAYLOAD', decline_message: 'Malformed JSON body' });
+        return;
+      }
+
+      if (!verifyV2Signature(signingSecret, method, url.pathname, req, raw)) {
+        sendJson(res, 401, {
+          settlement_state: 'DECLINED',
+          decline_code: 'INVALID_SIGNATURE',
+          decline_message: 'HMAC signature verification failed',
+        });
+        return;
+      }
+
+      state.requests.push({ method, path: url.pathname, body, version: 'v2', at: new Date().toISOString() });
+
+      if (!body.client_tx_id || !body.meter_id || !Number.isInteger(body.amount_piasters)) {
+        sendJson(res, 400, {
+          settlement_state: 'DECLINED',
+          decline_code: 'INVALID_AMOUNT_PIASTERS',
+          decline_message: 'client_tx_id, meter_id, and integer amount_piasters are required',
+        });
+        return;
+      }
+
+      if (state.failAll || state.failNext) {
+        state.failNext = false;
+        const declined = {
+          settlement_state: 'DECLINED',
+          client_tx_id: String(body.client_tx_id),
+          decline_code: state.errorCode,
+          decline_message: state.errorMessage,
+        };
+        state.payments.set(String(body.client_tx_id), declined);
+        sendJson(res, 422, declined);
+        return;
+      }
+
+      txCounter += 1;
+      const settled = {
+        settlement_state: 'SETTLED',
+        client_tx_id: String(body.client_tx_id),
+        provider_tx_id: `ELECTRO-V2-TX-${txCounter}`,
+        meter_id: String(body.meter_id),
+        amount_piasters: body.amount_piasters,
+      };
+      state.payments.set(String(body.client_tx_id), settled);
+      sendJson(res, 200, settled);
+      return;
+    }
+
+    // v2 Query Status: GET /v2/settlements/:clientTxId
+    const v2StatusMatch = /^\/v2\/settlements\/([^/]+)$/.exec(url.pathname);
+    if (method === 'GET' && v2StatusMatch) {
+      if (!verifyV2Signature(signingSecret, method, url.pathname, req, '')) {
+        sendJson(res, 401, {
+          decline_code: 'INVALID_SIGNATURE',
+          decline_message: 'HMAC signature verification failed',
+        });
+        return;
+      }
+      const clientTxId = decodeURIComponent(v2StatusMatch[1]);
+      const existing = state.payments.get(clientTxId);
+      if (!existing) {
+        sendJson(res, 404, { client_tx_id: clientTxId, settlement_state: 'NOT_FOUND' });
+        return;
+      }
       sendJson(res, 200, existing);
       return;
     }
