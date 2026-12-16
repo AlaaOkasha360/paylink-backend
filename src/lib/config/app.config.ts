@@ -56,7 +56,8 @@ export const loadPayLinkConfig = (): PayLinkConfig => ({
     utilityFixedFeeEgp: process.env.UTILITY_FIXED_FEE_EGP ?? '2.50',
     mobilePercentageRate: process.env.MOBILE_FEE_PERCENTAGE_RATE ?? '0.015',
     mobileMinimumFeeEgp: process.env.MOBILE_FEE_MINIMUM_EGP ?? '1.00',
-    internetTierThresholdEgp: process.env.INTERNET_TIER_THRESHOLD_EGP ?? '200.00',
+    internetTierThresholdEgp:
+      process.env.INTERNET_TIER_THRESHOLD_EGP ?? '200.00',
     internetTierLowFeeEgp: process.env.INTERNET_TIER_LOW_FEE_EGP ?? '2.00',
     internetTierHighFeeEgp: process.env.INTERNET_TIER_HIGH_FEE_EGP ?? '4.00',
     agentCommissionRate: process.env.AGENT_COMMISSION_RATE ?? '0.40',
@@ -80,6 +81,6 @@ export const loadPayLinkConfig = (): PayLinkConfig => ({
     maxRetries: Number(process.env.NOTIFICATION_MAX_RETRIES ?? 3),
   },
   broker: {
-    url: process.env.BROKER_URL ?? 'amqp://guest:guest@broker:5672',
+    url: process.env.BROKER_URL ?? 'amqp://paylink:change_me@broker:5672',
   },
 });

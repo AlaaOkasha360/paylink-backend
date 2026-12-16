@@ -12,6 +12,7 @@ import { PaymentProcessingModule } from './app/payment-processing/payment-proces
 import { FraudChecksModule } from './app/fraud-checks/fraud-checks.module';
 import { BillerIntegrationModule } from './app/biller-integration/biller-integration.module';
 import { NotificationsModule } from './app/notifications/notifications.module';
+import { EventBusModule } from './lib/event/event-bus.module';
 
 @Module({
   imports: [
@@ -43,6 +44,7 @@ import { NotificationsModule } from './app/notifications/notifications.module';
     FraudChecksModule,
     BillerIntegrationModule,
     NotificationsModule,
+    EventBusModule,
   ],
 })
 export class AppModule {}
