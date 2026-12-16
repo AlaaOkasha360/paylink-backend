@@ -14,6 +14,8 @@ import {
   PaymentCompletedEvent,
   PaymentFailedEvent,
 } from '../../../lib/event/domain-events';
+import { paymentCompletedTemplate } from '../template/payment-completed.template';
+import { paymentFailedTemplate } from '../template/payment-failed.template';
 
 describe('NotificationService', () => {
   let service: NotificationService;
@@ -89,7 +91,7 @@ describe('NotificationService', () => {
 
   describe('handle', () => {
     it('should send SMS when PaymentCompleted is received', async () => {
-      await service.handle(completedEvent);
+      await service.handle(completedEvent, paymentCompletedTemplate);
 
       expect(getContact).toHaveBeenCalledWith('ACC-123');
 
@@ -118,7 +120,9 @@ describe('NotificationService', () => {
     it('should retry exactly 3 times and mark UNDELIVERED when provider fails', async () => {
       smsProvider.setFailing(true);
 
-      await expect(service.handle(completedEvent)).resolves.toBeUndefined();
+      await expect(
+        service.handle(completedEvent, paymentCompletedTemplate),
+      ).resolves.toBeUndefined();
 
       expect(smsProvider.sentMessages).toHaveLength(0);
 
@@ -143,7 +147,7 @@ describe('NotificationService', () => {
         locale: 'ar',
       });
 
-      await service.handle(completedEvent);
+      await service.handle(completedEvent, paymentCompletedTemplate);
 
       expect(smsProvider.sentMessages).toHaveLength(1);
 
@@ -156,7 +160,7 @@ describe('NotificationService', () => {
     });
 
     it('should include the failure reason in PaymentFailed notification', async () => {
-      await service.handle(failedEvent);
+      await service.handle(failedEvent, paymentFailedTemplate);
 
       expect(smsProvider.sentMessages).toHaveLength(1);
 
@@ -171,7 +175,9 @@ describe('NotificationService', () => {
         new Error('Account contact not found'),
       );
 
-      await expect(service.handle(completedEvent)).resolves.toBeUndefined();
+      await expect(
+        service.handle(completedEvent, paymentCompletedTemplate),
+      ).resolves.toBeUndefined();
 
       expect(smsProvider.sentMessages).toHaveLength(0);
 

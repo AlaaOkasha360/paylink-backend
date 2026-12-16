@@ -1,8 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
-
-import { DomainEvent } from '../../../lib/event/domain-events';
-import { DI_TOKENS } from '../../../lib/di/tokens';
 import { ConfigService } from '@nestjs/config';
+
+import {
+  PaymentCompletedEvent,
+  PaymentFailedEvent,
+  PaymentUnknownEvent,
+} from '../../../lib/event/domain-events';
+
+import { DI_TOKENS } from '../../../lib/di/tokens';
 
 import type {
   AccountContact,
@@ -10,12 +15,17 @@ import type {
 } from '../../accounts-wallet/interface/account-contact.port';
 
 import type { NotificationProvider } from '../interface/notification-provider.port';
+
 import { NotificationRepository } from '../repository/notification.repository';
 import { NotificationStatus } from '../enum/notification-status.enum';
 
-import { paymentCompletedTemplate } from '../template/payment-completed.template';
-import { paymentFailedTemplate } from '../template/payment-failed.template';
-import { paymentUnknownTemplate } from '../template/payment-unknown.template';
+type PaymentNotificationEvent =
+  PaymentCompletedEvent | PaymentFailedEvent | PaymentUnknownEvent;
+
+type NotificationTemplate<T extends PaymentNotificationEvent> = (
+  event: T,
+  locale: 'en' | 'ar',
+) => string;
 
 @Injectable()
 export class NotificationService {
@@ -30,18 +40,16 @@ export class NotificationService {
     private readonly smsProvider: NotificationProvider,
   ) {}
 
-  async handle(event: DomainEvent): Promise<void> {
-    if (event.type === 'SettlementUploaded') {
-      return;
-    }
-
-    // Retrieve contact information.
+  async handle<T extends PaymentNotificationEvent>(
+    event: T,
+    template: NotificationTemplate<T>,
+  ): Promise<void> {
     let contact: AccountContact;
 
     try {
       contact = await this.accountContactPort.getContact(event.accountId);
     } catch (error: unknown) {
-      const body = this.buildMessage(event, 'en');
+      const body = template(event, 'en');
 
       const notification = this.notificationRepository.create({
         paymentReference: event.paymentReference,
@@ -61,9 +69,8 @@ export class NotificationService {
 
     const recipient = contact.phone;
     const locale = contact.locale;
-    const body = this.buildMessage(event, locale);
+    const body = template(event, locale);
 
-    // Persist before sending.
     const notification = this.notificationRepository.create({
       paymentReference: event.paymentReference,
       accountId: event.accountId,
@@ -97,7 +104,6 @@ export class NotificationService {
         continue;
       }
 
-      // Provider succeeded. Persist the result outside the catch.
       notification.attempts = attempt;
       notification.status = NotificationStatus.SENT;
       notification.lastError = null;
@@ -107,25 +113,8 @@ export class NotificationService {
       return;
     }
 
-    // All provider attempts failed.
     notification.status = NotificationStatus.UNDELIVERED;
 
     await this.notificationRepository.save(notification);
-  }
-
-  private buildMessage(
-    event: Exclude<DomainEvent, { type: 'SettlementUploaded' }>,
-    locale: 'en' | 'ar',
-  ): string {
-    switch (event.type) {
-      case 'PaymentCompleted':
-        return paymentCompletedTemplate(event, locale);
-
-      case 'PaymentFailed':
-        return paymentFailedTemplate(event, locale);
-
-      case 'PaymentUnknown':
-        return paymentUnknownTemplate(event, locale);
-    }
   }
 }

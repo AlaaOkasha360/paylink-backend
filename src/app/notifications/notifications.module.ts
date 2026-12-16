@@ -13,6 +13,9 @@ import { PushNotificationProvider } from '../../pkg/push/push-notification.provi
 import { EmailNotificationProvider } from '../../pkg/email/email-notification.provider';
 
 import { AccountsWalletModule } from '../accounts-wallet/accounts-wallet.module';
+import { PaymentUnknownObserver } from './observer/payment-unknown.observer';
+import { PaymentFailedObserver } from './observer/payment-failed.observer';
+import { PaymentCompletedObserver } from './observer/payment-completed.observer';
 
 @Module({
   imports: [
@@ -29,6 +32,10 @@ import { AccountsWalletModule } from '../accounts-wallet/accounts-wallet.module'
     SmsNotificationProvider,
     PushNotificationProvider,
     EmailNotificationProvider,
+
+    PaymentCompletedObserver,
+    PaymentFailedObserver,
+    PaymentUnknownObserver,
 
     {
       provide: DI_TOKENS.NOTIFICATION_PROVIDER,
