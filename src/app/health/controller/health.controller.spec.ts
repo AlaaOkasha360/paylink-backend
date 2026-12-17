@@ -1,9 +1,7 @@
 // src/app/health/controller/health.controller.spec.ts
 import { HealthController } from './health.controller';
-import {
-  HealthCheckService,
-  TypeOrmHealthIndicator,
-} from '@nestjs/terminus';
+import { HealthCheckService, TypeOrmHealthIndicator } from '@nestjs/terminus';
+import { BrokerHealthIndicator } from '../indicator/broker.health-indicator';
 
 describe('HealthController', () => {
   let controller: HealthController;
@@ -35,6 +33,10 @@ describe('HealthController', () => {
     }),
   };
 
+  const brokerHealthIndicator = {
+    isHealthy: jest.fn().mockReturnValue({ broker: { status: 'up' } }),
+  };
+
   beforeEach(() => {
     jest.clearAllMocks();
     healthCheckService.check.mockResolvedValue(healthCheckResult);
@@ -42,14 +44,16 @@ describe('HealthController', () => {
     controller = new HealthController(
       healthCheckService as unknown as HealthCheckService,
       typeOrmHealthIndicator as unknown as TypeOrmHealthIndicator,
+      brokerHealthIndicator as unknown as BrokerHealthIndicator,
     );
   });
 
-  it('should execute the database health check and return its result', async () => {
+  it('should run the database and broker checks and return the result', async () => {
     const result = await controller.check();
 
     expect(healthCheckService.check).toHaveBeenCalledTimes(1);
     expect(healthCheckService.check).toHaveBeenCalledWith([
+      expect.any(Function),
       expect.any(Function),
     ]);
     expect(result).toEqual(healthCheckResult);
@@ -58,5 +62,8 @@ describe('HealthController', () => {
     await checks[0]();
 
     expect(typeOrmHealthIndicator.pingCheck).toHaveBeenCalledWith('database');
+
+    await checks[1]();
+    expect(brokerHealthIndicator.isHealthy).toHaveBeenCalledTimes(1);
   });
 });

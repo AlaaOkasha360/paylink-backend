@@ -21,18 +21,98 @@ services:
       retries: 10
       start_period: 5s
 
+  broker:
+    image: rabbitmq:4-management-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${BROKER_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${BROKER_DEFAULT_PASS}
+    ports:
+      - "${BROKER_PORT:-5672}:5672"
+      - "${BROKER_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  electroco:
+    build: ./mock-billers/electroco
+    image: paylink-electroco:latest
+    restart: unless-stopped
+    environment:
+      PORT: 4001
+      # Must equal the app's secret, or ElectroCo v2 signatures fail.
+      ELECTROCO_SIGNING_SECRET: ${ELECTROCO_SIGNING_SECRET:-dev_electroco_secret}
+    ports: ["4001:4001"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4001/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  aquaco:
+    build: ./mock-billers/aquaco
+    image: paylink-aquaco:latest
+    restart: unless-stopped
+    environment:
+      PORT: 4002
+    ports: ["4002:4002"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4002/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  topupnet:
+    build: ./mock-billers/topupnet
+    image: paylink-topupnet:latest
+    restart: unless-stopped
+    environment:
+      PORT: 4003
+      # TopUpNet answers asynchronously by calling the app back.
+      PAYLINK_CALLBACK_URL: http://app:3000/callbacks/topupnet
+    ports: ["4003:4003"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4003/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   app:
+    image: paylink-app:latest
     build:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
     env_file:
       - .env
+    environment:
+      EVENT_BUS_DRIVER: rabbitmq
     ports:
       - "${APP_PORT:-3000}:${APP_PORT:-3000}"
+    healthcheck:
+      # /health checks the database and the broker (503 if either is down).
+      test: ["CMD", "wget", "-qO-", "http://localhost:${APP_PORT:-3000}/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
     depends_on:
       db:
+        condition: service_healthy
+      broker:
+        condition: service_healthy
+      electroco:
+        condition: service_healthy
+      aquaco:
+        condition: service_healthy
+      topupnet:
         condition: service_healthy
 
 volumes:
   postgres_data:
+  rabbitmq_data:

@@ -27,3 +27,7 @@ Thumbs.db
 
 # Generated PDF build artifacts
 /build/
+
+# Load-test output (kept as CI artifacts)
+test/load/results/*
+!test/load/results/.gitkeep
