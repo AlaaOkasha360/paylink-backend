@@ -5,7 +5,8 @@ import { hashRequest } from '../domain/idempotency/request-hash';
 import type { Payment } from '../model/payment.entity';
 import { PaymentRepository } from '../repository/payment.repository';
 
-const MAX_KEY_LENGTH = 255;
+/** The idempotency_key column is varchar(150). */
+const MAX_KEY_LENGTH = 150;
 
 /** A key is scoped to one customer. Only bill payment creates payments, so that is the operation. */
 @Injectable()

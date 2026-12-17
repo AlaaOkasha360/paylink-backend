@@ -24,7 +24,7 @@ export class Payment {
   idempotencyKey: string;
 
   /** Hash of the request body: tells a retry apart from a different request. */
-  @Column({ name: 'request_hash', type: 'varchar' })
+  @Column({ name: 'idempotency_payload_hash', type: 'varchar', length: 64 })
   requestHash: string;
 
   @Column({ name: 'account_id', type: 'uuid' })

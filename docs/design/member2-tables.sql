@@ -1,3 +1,5 @@
+-- SUPERSEDED: the tables now come from the shared migration, completed by
+-- src/lib/db/migrations/1734500000000-PaymentProcessingColumns.ts. Kept as a design note.
 -- Tables of Payment Processing, following the Phase 1 ER diagram.
 -- Added to the diagram: request_hash, biller_code, payment_status_logs.seq.
 -- The idempotency key is unique per account, not globally (requirements: key scoped to the customer).

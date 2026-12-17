@@ -97,12 +97,18 @@ describe('IdempotencyService', () => {
     await expect(service.findReplay('acc-2', 'key-1', service.hash(request))).resolves.toBeNull();
   });
 
-  it.each(['', '   ', 'k'.repeat(256)])('rejects the invalid key "%s"', async (key) => {
+  it.each(['', '   ', 'k'.repeat(151)])('rejects the invalid key "%s"', async (key) => {
     const { service } = setup();
 
     await expect(service.findReplay('acc-1', key, 'hash')).rejects.toMatchObject({
       code: 'IDEMPOTENCY_KEY_INVALID',
     });
+  });
+
+  it('accepts a key of exactly 150 characters, the size of the column', async () => {
+    const { service } = setup();
+
+    await expect(service.findReplay('acc-1', 'k'.repeat(150), 'hash')).resolves.toBeNull();
   });
 
   it('hashes the same request the same way whatever the field order or amount spelling', () => {
