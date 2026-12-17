@@ -5,6 +5,8 @@ import {
   calculateFeeFromRule,
   type FeeRuleConfig,
 } from './fee-calculator';
+import { FeeStrategyResolver } from './fee-strategy.resolver';
+import type { FeeStrategy } from './fee-strategy.interface';
 
 describe('Fee calculation and agent commission rules (TDD)', () => {
   const electricityRule: FeeRuleConfig = {
@@ -164,5 +166,53 @@ describe('Fee calculation and agent commission rules (TDD)', () => {
         '0.40',
       ).toDecimalString(),
     ).toBe('0.46');
+  });
+
+  it('supports registering a custom strategy in FeeStrategyResolver without editing existing strategies', () => {
+    const resolver = new FeeStrategyResolver();
+    const customFixed: FeeStrategy = {
+      model: FeeModel.FIXED,
+      calculate: () => Money.fromDecimalString('5.00'),
+    };
+    resolver.register(customFixed);
+
+    const fee = calculateFeeFromRule(
+      {
+        billerId: 'biller-electroco',
+        amount: Money.fromDecimalString('100.00'),
+        date: new Date('2026-12-17T10:00:00Z'),
+        rule: electricityRule,
+      },
+      resolver,
+    );
+
+    expect(fee.toDecimalString()).toBe('5.00');
+  });
+
+  it('rejects unknown fee models and negative fee values', () => {
+    expect(() =>
+      calculateFeeFromRule({
+        billerId: 'biller-electroco',
+        amount: Money.fromDecimalString('100.00'),
+        date: new Date('2026-12-17T10:00:00Z'),
+        rule: {
+          serviceType: 'ELECTRICITY',
+          feeModel: 'UNKNOWN_MODEL' as FeeModel,
+        },
+      }),
+    ).toThrow('No fee strategy registered');
+
+    expect(() =>
+      calculateFeeFromRule({
+        billerId: 'biller-electroco',
+        amount: Money.fromDecimalString('100.00'),
+        date: new Date('2026-12-17T10:00:00Z'),
+        rule: {
+          serviceType: 'ELECTRICITY',
+          feeModel: FeeModel.FIXED,
+          fixedAmount: '-1.00',
+        },
+      }),
+    ).toThrow('Fixed fee cannot be negative');
   });
 });
