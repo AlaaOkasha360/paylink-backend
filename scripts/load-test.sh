@@ -15,5 +15,5 @@ docker run --rm --network host \
   -e RATE="${RATE:-100}" \
   -e DURATION="${DURATION:-60s}" \
   -e WALLETS="${WALLETS:-200}" \
-  -e BILLER_CODE="${BILLER_CODE:-ELECTROCO}" \
+  -e BILLER_CODE="${BILLER_CODE:-electroco}" \
   grafana/k6:2.4.0 run /scripts/payments.k6.js
