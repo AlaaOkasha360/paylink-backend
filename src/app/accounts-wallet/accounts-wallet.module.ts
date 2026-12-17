@@ -1,13 +1,42 @@
 import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { DI_TOKENS } from '../../lib/di/tokens';
-import { AccountContactStub } from './service/account-contact.stub';
+import { AuditModule } from '../audit/audit.module';
+import { AccountsController } from './controller/accounts.controller';
+import { WalletsController } from './controller/wallets.controller';
+import { AccountEntity } from './model/account.entity';
+import { LedgerEntryEntity } from './model/ledger-entry.entity';
+import { WalletEntity } from './model/wallet.entity';
+import { AccountRepository } from './repository/account.repository';
+import { LedgerEntryRepository } from './repository/ledger-entry.repository';
+import { WalletRepository } from './repository/wallet.repository';
+import { AccountContactService } from './service/account-contact.service';
+import { AccountsService } from './service/accounts.service';
+import { WalletService } from './service/wallet.service';
 
 @Module({
-  providers: [
-    // TEMPORARY: Member 1 replaces AccountContactStub with the real implementation.
-    { provide: DI_TOKENS.ACCOUNT_CONTACT_PORT, useClass: AccountContactStub },
+  imports: [
+    TypeOrmModule.forFeature([AccountEntity, WalletEntity, LedgerEntryEntity]),
+    AuditModule,
   ],
-  exports: [DI_TOKENS.ACCOUNT_CONTACT_PORT],
+  controllers: [AccountsController, WalletsController],
+  providers: [
+    AccountRepository,
+    WalletRepository,
+    LedgerEntryRepository,
+    AccountsService,
+    WalletService,
+    AccountContactService,
+    {
+      provide: DI_TOKENS.WALLET_PORT,
+      useExisting: WalletService,
+    },
+    {
+      provide: DI_TOKENS.ACCOUNT_CONTACT_PORT,
+      useExisting: AccountContactService,
+    },
+  ],
+  exports: [DI_TOKENS.WALLET_PORT, DI_TOKENS.ACCOUNT_CONTACT_PORT],
 })
 export class AccountsWalletModule {}

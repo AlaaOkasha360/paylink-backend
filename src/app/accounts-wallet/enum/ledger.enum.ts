@@ -1,0 +1,19 @@
+export enum LedgerEntryType {
+  TOP_UP = 'TOP_UP',
+  HOLD = 'HOLD',
+  RELEASE_HOLD = 'RELEASE_HOLD',
+  FINAL_CHARGE = 'FINAL_CHARGE',
+  FEE_INCOME = 'FEE_INCOME',
+  AGENT_COMMISSION = 'AGENT_COMMISSION',
+  REFUND = 'REFUND',
+}
+
+export enum LedgerBalanceType {
+  AVAILABLE = 'AVAILABLE',
+  HELD = 'HELD',
+}
+
+export enum TopUpMethod {
+  SIMULATED_CARD = 'SIMULATED_CARD',
+  AGENT_CASH = 'AGENT_CASH',
+}
