@@ -22,7 +22,7 @@ const BASE_URL = __ENV.BASE_URL || 'http://localhost:3000';
 const RATE = Number(__ENV.RATE || 100); // payments per second
 const DURATION = __ENV.DURATION || '60s';
 const WALLETS = Number(__ENV.WALLETS || 200);
-const BILLER_CODE = __ENV.BILLER_CODE || 'ELECTROCO';
+const BILLER_CODE = __ENV.BILLER_CODE || 'electroco';
 const TOP_UP_AMOUNT = '100000.00'; // enough for every payment of the run
 const BILL_AMOUNT = '50.00';
 
@@ -33,13 +33,18 @@ const ENDPOINTS = {
   pay: '/payments',
 };
 
+// Email is unique in the accounts table, so every run uses a fresh prefix.
+const RUN_ID = __ENV.RUN_ID || String(Date.now());
+
+// Matches CreateAccountDto and TopUpWalletDto in src/app/accounts-wallet/dto/.
 const createAccountBody = (i) => ({
-  name: `Load Test ${i}`,
-  phone: `0100${String(i).padStart(7, '0')}`,
+  fullName: `Load Test ${i}`,
+  email: `load-${RUN_ID}-${i}@example.com`,
+  phone: `+20100${String(i).padStart(7, '0')}`,
   locale: 'en',
 });
 
-const topUpBody = () => ({ amount: TOP_UP_AMOUNT, method: 'CARD' });
+const topUpBody = () => ({ amount: TOP_UP_AMOUNT, method: 'SIMULATED_CARD' });
 
 const paymentBody = (accountId) => ({
   accountId,
