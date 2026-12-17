@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { join } from 'node:path';
 import { loadPayLinkConfig } from './lib/config/app.config';
 import { HealthModule } from './app/health/health.module';
 import { AccountsWalletModule } from './app/accounts-wallet/accounts-wallet.module';
@@ -32,6 +33,12 @@ import { EventBusModule } from './lib/event/event-bus.module';
         database: configService.get<string>('DB_DATABASE'),
         autoLoadEntities: true,
         synchronize: false,
+        // Compiled migrations live in dist/lib/db/migrations. The deployed
+        // stack sets DB_MIGRATIONS_RUN=true so a new release creates or
+        // updates its tables on boot, before it starts serving requests.
+        migrations: [join(__dirname, 'lib/db/migrations/*.js')],
+        migrationsRun:
+          configService.get<string>('DB_MIGRATIONS_RUN') === 'true',
       }),
     }),
     HealthModule,

@@ -92,6 +92,8 @@ services:
       - .env
     environment:
       EVENT_BUS_DRIVER: rabbitmq
+      # Apply pending TypeORM migrations when the container starts.
+      DB_MIGRATIONS_RUN: "true"
     ports:
       - "${APP_PORT:-3000}:${APP_PORT:-3000}"
     healthcheck:
