@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { TransactionModule } from '../../lib/db/transaction-runner';
 import { DI_TOKENS } from '../../lib/di/tokens';
 import { AuditModule } from '../audit/audit.module';
 import { AccountsController } from './controller/accounts.controller';
@@ -12,6 +13,7 @@ import { AccountRepository } from './repository/account.repository';
 import { LedgerEntryRepository } from './repository/ledger-entry.repository';
 import { WalletRepository } from './repository/wallet.repository';
 import { AccountContactService } from './service/account-contact.service';
+import { AccountPortService } from './service/account-port.service';
 import { AccountsService } from './service/accounts.service';
 import { WalletService } from './service/wallet.service';
 
@@ -19,6 +21,7 @@ import { WalletService } from './service/wallet.service';
   imports: [
     TypeOrmModule.forFeature([AccountEntity, WalletEntity, LedgerEntryEntity]),
     AuditModule,
+    TransactionModule,
   ],
   controllers: [AccountsController, WalletsController],
   providers: [
@@ -28,6 +31,7 @@ import { WalletService } from './service/wallet.service';
     AccountsService,
     WalletService,
     AccountContactService,
+    AccountPortService,
     {
       provide: DI_TOKENS.WALLET_PORT,
       useExisting: WalletService,
@@ -36,7 +40,11 @@ import { WalletService } from './service/wallet.service';
       provide: DI_TOKENS.ACCOUNT_CONTACT_PORT,
       useExisting: AccountContactService,
     },
+    {
+      provide: DI_TOKENS.ACCOUNT_PORT,
+      useExisting: AccountPortService,
+    },
   ],
-  exports: [DI_TOKENS.WALLET_PORT, DI_TOKENS.ACCOUNT_CONTACT_PORT],
+  exports: [DI_TOKENS.WALLET_PORT, DI_TOKENS.ACCOUNT_CONTACT_PORT, DI_TOKENS.ACCOUNT_PORT],
 })
 export class AccountsWalletModule {}
