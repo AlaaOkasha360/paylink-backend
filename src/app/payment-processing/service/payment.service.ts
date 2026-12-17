@@ -34,6 +34,7 @@ import type { Payment } from "../model/payment.entity";
 import { PaymentRepository } from "../repository/payment.repository";
 import { IdempotencyService } from "./idempotency.service";
 import { PaymentTransitions } from "./payment-transitions.service";
+import { toPaymentView } from "./payment-view";
 
 /**
  * Payment orchestration. The order matters:
@@ -387,17 +388,6 @@ export class PaymentService {
   }
 
   view(payment: Payment): PaymentView {
-    return {
-      paymentReference: payment.paymentReference,
-      status: payment.status,
-      billerCode: payment.billerCode,
-      billIdentifier: payment.billIdentifier,
-      billAmount: payment.billAmount.toDecimalString(),
-      serviceFee: payment.serviceFee.toDecimalString(),
-      totalAmount: payment.totalAmount.toDecimalString(),
-      failureReason: payment.failureReason,
-      createdAt: payment.createdAt.toISOString(),
-      updatedAt: payment.updatedAt.toISOString(),
-    };
+    return toPaymentView(payment);
   }
 }
