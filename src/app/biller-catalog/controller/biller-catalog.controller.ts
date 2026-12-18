@@ -17,10 +17,12 @@ import {
 } from '@nestjs/swagger';
 
 import {
+  AddBillerServiceDto,
   BillerResponseDto,
   BillerServiceResponseDto,
   CreateBillerDto,
   UpdateBillerDto,
+  UpdateBillerServiceDto,
 } from '../dto/biller-catalog.dto';
 import { BillerCatalogService } from '../service/biller-catalog.service';
 
@@ -47,11 +49,16 @@ export class BillerCatalogController {
     summary: 'List services and required input fields for a biller',
   })
   @ApiParam({ name: 'id', description: 'Biller UUID' })
+  @ApiQuery({ name: 'includeDisabled', required: false, type: Boolean })
   @ApiOkResponse({ type: [BillerServiceResponseDto] })
   async listServices(
     @Param('id') id: string,
+    @Query('includeDisabled') includeDisabled?: string,
   ): Promise<BillerServiceResponseDto[]> {
-    const services = await this.billerCatalogService.listServicesForBiller(id);
+    const services = await this.billerCatalogService.listServicesForBiller(
+      id,
+      includeDisabled === 'true',
+    );
     return services.map((s) => BillerServiceResponseDto.fromEntity(s));
   }
 
@@ -94,5 +101,57 @@ export class BillerCatalogController {
       reason: dto.reason,
     });
     return BillerResponseDto.fromEntity(updated);
+  }
+
+  @Post('admin/billers/:id/services')
+  @ApiOperation({
+    summary: 'Admin: add a new service to an existing biller (audited)',
+  })
+  @ApiParam({ name: 'id', description: 'Biller UUID' })
+  @ApiCreatedResponse({ type: BillerServiceResponseDto })
+  async addService(
+    @Param('id') id: string,
+    @Body() dto: AddBillerServiceDto,
+  ): Promise<BillerServiceResponseDto> {
+    const created = await this.billerCatalogService.addService(id, {
+      serviceName: dto.serviceName,
+      serviceType: dto.serviceType,
+      minAmount: dto.minAmount,
+      maxAmount: dto.maxAmount,
+      requiredFields: dto.requiredFields,
+      actorId: dto.actorId ?? 'ADMIN',
+      reason: dto.reason,
+    });
+    return BillerServiceResponseDto.fromEntity(created);
+  }
+
+  @Patch('admin/billers/:id/services/:serviceId')
+  @ApiOperation({
+    summary:
+      'Admin: edit, enable, or disable an individual biller service (audited)',
+  })
+  @ApiParam({ name: 'id', description: 'Biller UUID' })
+  @ApiParam({ name: 'serviceId', description: 'Biller service UUID' })
+  @ApiOkResponse({ type: BillerServiceResponseDto })
+  async updateService(
+    @Param('id') id: string,
+    @Param('serviceId') serviceId: string,
+    @Body() dto: UpdateBillerServiceDto,
+  ): Promise<BillerServiceResponseDto> {
+    const updated = await this.billerCatalogService.updateService(
+      id,
+      serviceId,
+      {
+        serviceName: dto.serviceName,
+        serviceType: dto.serviceType,
+        minAmount: dto.minAmount,
+        maxAmount: dto.maxAmount,
+        requiredFields: dto.requiredFields,
+        isEnabled: dto.isEnabled,
+        actorId: dto.actorId ?? 'ADMIN',
+        reason: dto.reason,
+      },
+    );
+    return BillerServiceResponseDto.fromEntity(updated);
   }
 }

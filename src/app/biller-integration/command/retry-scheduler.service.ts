@@ -1,10 +1,18 @@
-import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+  Optional,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { PayLinkConfig } from '../../../lib/config/app.config';
 import { DI_TOKENS } from '../../../lib/di/tokens';
 import { SystemClock } from '../../../pkg/clock/clock.port';
 import type { ClockPort } from '../../../pkg/clock/clock.port';
 import type { PaymentResultPort } from '../../payment-processing/interface/payment-result.port';
+import type { UnknownPaymentSchedulerPort } from '../../payment-processing/interface/unknown-payment-scheduler.port';
 import type { BillerAdapterFactoryPort } from '../interface/biller-adapter.port';
 import {
   RetryCommandExecutionResult,
@@ -44,12 +52,19 @@ interface ActiveRetryJob {
  * After the 3rd unresolved query, the payment stays Unknown and waits for
  * nightly reconciliation — never refunded automatically.
  */
+const DEFAULT_RETRY_POLL_INTERVAL_MS = 15_000;
+
 @Injectable()
-export class RetrySchedulerService {
+export class RetrySchedulerService
+  implements UnknownPaymentSchedulerPort, OnModuleInit, OnModuleDestroy
+{
   private readonly logger = new Logger(RetrySchedulerService.name);
   private readonly intervalsMinutes: number[];
+  private readonly pollIntervalMs: number;
   private readonly clock: ClockPort;
   private readonly jobs = new Map<string, ActiveRetryJob>();
+  private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private isProcessing = false;
 
   constructor(
     @Inject(DI_TOKENS.BILLER_ADAPTER_FACTORY)
@@ -67,7 +82,53 @@ export class RetrySchedulerService {
     const configured = billers?.unknownRetryIntervalsMinutes;
     this.intervalsMinutes =
       configured && configured.length > 0 ? [...configured] : [1, 5, 15];
+    const rawPollMs = configService?.get<string | number>(
+      'UNKNOWN_RETRY_POLL_MS',
+    );
+    const parsedPollMs = Number(
+      rawPollMs ?? process.env.UNKNOWN_RETRY_POLL_MS ?? DEFAULT_RETRY_POLL_INTERVAL_MS,
+    );
+    this.pollIntervalMs =
+      Number.isFinite(parsedPollMs) && parsedPollMs >= 0
+        ? parsedPollMs
+        : DEFAULT_RETRY_POLL_INTERVAL_MS;
     this.clock = clock ?? new SystemClock();
+  }
+
+  onModuleInit(): void {
+    const isTestEnv =
+      process.env.NODE_ENV === 'test' ||
+      process.env.JEST_WORKER_ID !== undefined;
+    if (
+      isTestEnv ||
+      !(this.clock instanceof SystemClock) ||
+      this.pollIntervalMs <= 0 ||
+      this.pollTimer !== null
+    ) {
+      return;
+    }
+
+    this.pollTimer = setInterval(() => {
+      if (this.isProcessing) return;
+      this.isProcessing = true;
+      void this.processDueRetries()
+        .catch((error: unknown) => {
+          this.logger.error(
+            `Background unknown-payment retry sweep failed: ${String(error)}`,
+          );
+        })
+        .finally(() => {
+          this.isProcessing = false;
+        });
+    }, this.pollIntervalMs);
+    this.pollTimer.unref?.();
+  }
+
+  onModuleDestroy(): void {
+    if (this.pollTimer !== null) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = null;
+    }
   }
 
   scheduleForUnknownPayment(

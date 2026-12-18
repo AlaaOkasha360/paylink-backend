@@ -27,6 +27,13 @@ export class BillerServiceRepository {
     });
   }
 
+  async findById(
+    id: string,
+    manager?: EntityManager,
+  ): Promise<BillerServiceEntity | null> {
+    return this.getRepo(manager).findOne({ where: { id } });
+  }
+
   async createMany(
     items: Array<Partial<BillerServiceEntity>>,
     manager?: EntityManager,
@@ -34,5 +41,12 @@ export class BillerServiceRepository {
     const repo = this.getRepo(manager);
     const entities = items.map((item) => repo.create(item));
     return repo.save(entities);
+  }
+
+  async save(
+    entity: BillerServiceEntity,
+    manager?: EntityManager,
+  ): Promise<BillerServiceEntity> {
+    return this.getRepo(manager).save(entity);
   }
 }
