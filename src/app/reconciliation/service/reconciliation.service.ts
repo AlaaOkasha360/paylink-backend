@@ -184,12 +184,31 @@ export class ReconciliationService {
       });
     }
 
-    // US-33 AC4: Completed PayLink payments missing from the settlement file
+    // A file is only proof of absence once its day is over. Same day boundary as
+    // the payment lookup (created_at::date, UTC).
+    const dayIsOver =
+      input.settlementDate < new Date().toISOString().slice(0, 10);
+
     for (const internal of payLinkPayments) {
       if (seenInFile.has(internal.paymentReference)) {
         continue;
       }
-      if (internal.status.toUpperCase() === 'COMPLETED') {
+      const internalStatus = internal.status.toUpperCase();
+
+      // US-37 AC2: the biller never received an Unknown payment -> Failed, hold released
+      const neverReceived = internalStatus === 'UNKNOWN' && dayIsOver;
+      if (neverReceived && this.paymentResultPort) {
+        await this.paymentResultPort.applyBillerResult({
+          reference: internal.paymentReference,
+          outcome: 'FAILED',
+          source: 'SETTLEMENT',
+          reason: 'The biller did not receive this payment',
+        });
+        resolvedUnknownCount += 1;
+      }
+
+      // US-33 AC4: Completed PayLink payments missing from the settlement file
+      if (internalStatus === 'COMPLETED' || neverReceived) {
         toSave.push({
           billerId: input.billerId,
           settlementDate: input.settlementDate,

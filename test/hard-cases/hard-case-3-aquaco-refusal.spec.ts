@@ -128,6 +128,27 @@ describe('Hard Case 3: AquaCo SOAP/XML refusal & NFR-3 outage isolation', () => 
     );
   });
 
+  it('failNextPay lets the inquiry pass and refuses the payment after it', async () => {
+    const { aquaCo } = createAdapters(new BillerResilienceService());
+    await fetch(`${aquaUrl}/__control/behavior`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ failNextPay: true }),
+    });
+    const request = {
+      billerCode: 'aquaco',
+      serviceCode: 'water',
+      billIdentifier: 'WTR-100',
+    };
+
+    const bill = await aquaCo.inquire(request);
+    const result = await aquaCo.pay('PAY-HC3-REFUSED', request, bill.billAmount);
+
+    expect(result.status).toBe('FAILED');
+    expect(result.failureReason).toBeTruthy();
+    expect(result.failureReason).not.toContain('AQUA_ERR_');
+  });
+
   it('isolates an AquaCo outage so ElectroCo payments succeed with 0 failures (NFR-3)', async () => {
     const clock = new FakeClock(new Date('2026-12-12T10:00:00.000Z'));
     const resilience = new BillerResilienceService(undefined, clock);

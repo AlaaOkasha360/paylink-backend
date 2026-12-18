@@ -36,10 +36,11 @@ export class NotificationService {
     @Inject(DI_TOKENS.ACCOUNT_CONTACT_PORT)
     private readonly accountContactPort: AccountContactPort,
 
-    @Inject(DI_TOKENS.NOTIFICATION_PROVIDER)
-    private readonly smsProvider: NotificationProvider,
+    @Inject(DI_TOKENS.NOTIFICATION_PROVIDERS)
+    private readonly providers: NotificationProvider[],
   ) {}
 
+  /** Sends the message on every channel. Channels are independent: one that is down never stops another. */
   async handle<T extends PaymentNotificationEvent>(
     event: T,
     template: NotificationTemplate<T>,
@@ -50,31 +51,53 @@ export class NotificationService {
       contact = await this.accountContactPort.getContact(event.accountId);
     } catch (error: unknown) {
       const body = template(event, 'en');
+      const lastError = error instanceof Error ? error.message : String(error);
 
-      const notification = this.notificationRepository.create({
-        paymentReference: event.paymentReference,
-        accountId: event.accountId,
-        channel: 'SMS',
-        recipient: null,
-        locale: null,
-        body,
-        status: NotificationStatus.UNDELIVERED,
-        attempts: 0,
-        lastError: error instanceof Error ? error.message : String(error),
-      });
-
-      await this.notificationRepository.save(notification);
+      await Promise.all(
+        this.providers.map(({ channel }) =>
+          this.notificationRepository.save(
+            this.notificationRepository.create({
+              paymentReference: event.paymentReference,
+              accountId: event.accountId,
+              channel,
+              recipient: null,
+              locale: null,
+              body,
+              status: NotificationStatus.UNDELIVERED,
+              attempts: 0,
+              lastError,
+            }),
+          ),
+        ),
+      );
       return;
     }
 
-    const recipient = contact.phone;
-    const locale = contact.locale;
-    const body = template(event, locale);
+    const body = template(event, contact.locale);
+
+    await Promise.all(
+      this.providers.map((provider) =>
+        this.deliver(provider, event, contact, body),
+      ),
+    );
+  }
+
+  /** One channel: store PENDING, try up to maxRetries times, then SENT or UNDELIVERED. */
+  private async deliver(
+    provider: NotificationProvider,
+    event: PaymentNotificationEvent,
+    contact: AccountContact,
+    body: string,
+  ): Promise<void> {
+    // Accounts store no device token, so push is addressed to the account.
+    const recipient =
+      provider.channel === 'PUSH' ? contact.accountId : contact.phone;
+    const { locale } = contact;
 
     const notification = this.notificationRepository.create({
       paymentReference: event.paymentReference,
       accountId: event.accountId,
-      channel: 'SMS',
+      channel: provider.channel,
       recipient,
       locale,
       body,
@@ -92,7 +115,7 @@ export class NotificationService {
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
-        await this.smsProvider.send(recipient, {
+        await provider.send(recipient, {
           body,
           locale,
         });

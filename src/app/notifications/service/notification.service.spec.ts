@@ -6,6 +6,7 @@ import { NotificationRepository } from '../repository/notification.repository';
 import { NotificationEntity } from '../model/notification.entity';
 import { NotificationStatus } from '../enum/notification-status.enum';
 
+import { PushNotificationProvider } from '../../../pkg/push/push-notification.provider';
 import { SmsNotificationProvider } from '../../../pkg/sms/sms-notification.provider';
 
 import { AccountContactPort } from '../../accounts-wallet/interface/account-contact.port';
@@ -22,6 +23,7 @@ describe('NotificationService', () => {
   let repository: jest.Mocked<NotificationRepository>;
   let contactPort: jest.Mocked<AccountContactPort>;
   let smsProvider: SmsNotificationProvider;
+  let pushProvider: PushNotificationProvider;
   let getContact: jest.Mock;
   let save: jest.Mock;
 
@@ -74,6 +76,7 @@ describe('NotificationService', () => {
     } as unknown as jest.Mocked<AccountContactPort>;
 
     smsProvider = new SmsNotificationProvider();
+    pushProvider = new PushNotificationProvider();
 
     const config = { get: () => 3 } as unknown as ConfigService;
 
@@ -81,9 +84,15 @@ describe('NotificationService', () => {
       repository,
       config,
       contactPort,
-      smsProvider,
+      [smsProvider, pushProvider],
     );
   });
+
+  const lastSaved = (channel: string) =>
+    repository.save.mock.calls
+      .map(([notification]) => notification)
+      .filter((notification) => notification.channel === channel)
+      .at(-1)!;
 
   afterEach(() => {
     jest.clearAllMocks();
@@ -108,8 +117,7 @@ describe('NotificationService', () => {
 
       expect(smsProvider.sentMessages[0].message.body).toContain('PAY-123');
 
-      const savedNotification =
-        repository.save.mock.calls[repository.save.mock.calls.length - 1][0];
+      const savedNotification = lastSaved('SMS');
 
       expect(savedNotification.status).toBe(NotificationStatus.SENT);
 
@@ -126,8 +134,7 @@ describe('NotificationService', () => {
 
       expect(smsProvider.sentMessages).toHaveLength(0);
 
-      const savedNotification =
-        repository.save.mock.calls[repository.save.mock.calls.length - 1][0];
+      const savedNotification = lastSaved('SMS');
 
       expect(savedNotification.status).toBe(NotificationStatus.UNDELIVERED);
 
@@ -137,8 +144,33 @@ describe('NotificationService', () => {
         'SMS provider is currently unavailable',
       );
 
-      // One initial PENDING save + one final UNDELIVERED save.
-      expect(save).toHaveBeenCalledTimes(2);
+      // One initial PENDING save + one final save, for each of the two channels.
+      expect(save).toHaveBeenCalledTimes(4);
+    });
+
+    it.each([
+      ['PaymentCompleted', () => service.handle(completedEvent, paymentCompletedTemplate)],
+      ['PaymentFailed', () => service.handle(failedEvent, paymentFailedTemplate)],
+    ])('sends the same message by SMS and by push on %s (FR-22)', async (_event, handle) => {
+      await handle();
+
+      expect(smsProvider.sentMessages).toHaveLength(1);
+      expect(pushProvider.sentMessages).toHaveLength(1);
+      expect(pushProvider.sentMessages[0].recipient).toBe('ACC-123');
+      expect(pushProvider.sentMessages[0].message).toEqual(
+        smsProvider.sentMessages[0].message,
+      );
+      expect(lastSaved('PUSH').status).toBe(NotificationStatus.SENT);
+    });
+
+    it('a push outage is retried and does not affect the SMS', async () => {
+      pushProvider.setFailing(true);
+
+      await service.handle(completedEvent, paymentCompletedTemplate);
+
+      expect(lastSaved('PUSH').status).toBe(NotificationStatus.UNDELIVERED);
+      expect(lastSaved('PUSH').attempts).toBe(3);
+      expect(lastSaved('SMS').status).toBe(NotificationStatus.SENT);
     });
 
     it('should use Arabic template when contact locale is ar', async () => {
@@ -191,7 +223,8 @@ describe('NotificationService', () => {
 
       expect(savedNotification.lastError).toBe('Account contact not found');
 
-      expect(save).toHaveBeenCalledTimes(1);
+      // One UNDELIVERED row per channel.
+      expect(save).toHaveBeenCalledTimes(2);
     });
   });
 });
