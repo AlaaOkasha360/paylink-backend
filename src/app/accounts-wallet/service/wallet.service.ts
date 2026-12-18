@@ -7,9 +7,10 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
-import { DataSource, type EntityManager } from 'typeorm';
+import type { EntityManager } from 'typeorm';
 
 import type { PayLinkConfig } from '../../../lib/config/app.config';
+import { TransactionRunner } from '../../../lib/db/transaction-runner';
 import { DI_TOKENS } from '../../../lib/di/tokens';
 import { DomainError } from '../../../lib/error/domain.error';
 import { Money } from '../../../lib/utils/money';
@@ -51,7 +52,7 @@ export interface TopUpWalletResult {
 @Injectable()
 export class WalletService implements WalletPort {
   constructor(
-    private readonly dataSource: DataSource,
+    private readonly transaction: TransactionRunner,
     private readonly walletRepository: WalletRepository,
     private readonly ledgerEntryRepository: LedgerEntryRepository,
     private readonly configService: ConfigService<PayLinkConfig, true>,
@@ -122,7 +123,8 @@ export class WalletService implements WalletPort {
       };
     }
 
-    const balances = await this.dataSource.transaction(async (manager) => {
+    const balances = await this.transaction.run(async () => {
+      const manager = this.transaction.manager();
       const wallet = await this.walletRepository.findByAccountIdForUpdate(
         accountId,
         manager,
@@ -159,7 +161,8 @@ export class WalletService implements WalletPort {
     reference: string,
     actorId: string,
   ): Promise<void> {
-    await this.dataSource.transaction(async (manager) => {
+    await this.transaction.run(async () => {
+      const manager = this.transaction.manager();
       const wallet = await this.lockWalletOrThrow(walletId, manager);
       const existing = await this.ledgerEntryRepository.findByWalletId(
         wallet.id,
@@ -187,7 +190,8 @@ export class WalletService implements WalletPort {
     actorId: string,
     reason: string,
   ): Promise<void> {
-    await this.dataSource.transaction(async (manager) => {
+    await this.transaction.run(async () => {
+      const manager = this.transaction.manager();
       const wallet = await this.lockWalletOrThrow(walletId, manager);
       const existing = await this.ledgerEntryRepository.findByWalletId(
         wallet.id,
@@ -215,7 +219,8 @@ export class WalletService implements WalletPort {
     agentId: string | null,
     reference: string,
   ): Promise<void> {
-    await this.dataSource.transaction(async (manager) => {
+    await this.transaction.run(async () => {
+      const manager = this.transaction.manager();
       const wallet = await this.lockWalletOrThrow(walletId, manager);
       const existing = await this.ledgerEntryRepository.findByWalletId(
         wallet.id,
@@ -277,7 +282,8 @@ export class WalletService implements WalletPort {
     actorId: string,
     reason: string,
   ): Promise<void> {
-    await this.dataSource.transaction(async (manager) => {
+    await this.transaction.run(async () => {
+      const manager = this.transaction.manager();
       const wallet = await this.lockWalletOrThrow(walletId, manager);
       const postings = this.runDomainRule(() =>
         buildCreditPostings(amount, reference, LedgerEntryType.REFUND, reason),

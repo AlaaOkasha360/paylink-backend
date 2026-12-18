@@ -2,6 +2,7 @@ import type { ConfigService } from '@nestjs/config';
 import type { DataSource, EntityManager } from 'typeorm';
 
 import type { PayLinkConfig } from '../../src/lib/config/app.config';
+import { TypeOrmTransactionRunner } from '../../src/lib/db/transaction-runner';
 import { Money } from '../../src/lib/utils/money';
 import type {
   AuditPort,
@@ -126,7 +127,7 @@ describe('NFR-5 Audit Consistency: 100% of ledger movements audited in the same 
     } as unknown as ConfigService<PayLinkConfig, true>;
 
     service = new WalletService(
-      dataSource,
+      new TypeOrmTransactionRunner(dataSource),
       walletRepository,
       ledgerEntryRepository,
       configService,

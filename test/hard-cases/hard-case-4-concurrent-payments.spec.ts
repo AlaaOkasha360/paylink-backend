@@ -2,6 +2,7 @@ import type { ConfigService } from '@nestjs/config';
 import type { DataSource, EntityManager } from 'typeorm';
 
 import type { PayLinkConfig } from '../../src/lib/config/app.config';
+import { TypeOrmTransactionRunner } from '../../src/lib/db/transaction-runner';
 import { DomainError } from '../../src/lib/error/domain.error';
 import { Money } from '../../src/lib/utils/money';
 import type { AuditPort, AuditRecordInput } from '../../src/app/audit/interface/audit.port';
@@ -138,7 +139,7 @@ function createTransactionalWalletHarness(initialAvailableEgp: string) {
   } as unknown as ConfigService<PayLinkConfig, true>;
 
   const service = new WalletService(
-    dataSource,
+    new TypeOrmTransactionRunner(dataSource),
     walletRepository,
     ledgerEntryRepository,
     configService,
