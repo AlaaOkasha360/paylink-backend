@@ -18,6 +18,8 @@
     "test:watch": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --watch",
     "test:cov": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --coverage",
     "test:load": "scripts/load-test.sh",
+    "seed:billers": "bash scripts/seed-billers.sh",
+    "cli": "node scripts/paylink-cli.mjs",
     "test:debug": "node --inspect-brk --experimental-vm-modules -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "typeorm": "ts-node -r tsconfig-paths/register ./node_modules/typeorm/cli.js -d src/lib/db/data-source.ts",
     "migration:run": "npm run typeorm -- migration:run",

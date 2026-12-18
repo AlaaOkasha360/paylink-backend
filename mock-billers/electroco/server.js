@@ -73,8 +73,10 @@ function createElectroCoServer(options = {}) {
 
   const state = {
     delayMs: defaultDelayMs,
+    payDelayMs: 0,
     failAll: false,
     failNext: false,
+    failNextPay: false,
     errorCode: 'METER_DISCONNECTED',
     errorMessage: 'Electricity meter is disconnected',
     queryStatusOverride: null,
@@ -90,8 +92,10 @@ function createElectroCoServer(options = {}) {
 
   function resetState() {
     state.delayMs = defaultDelayMs;
+    state.payDelayMs = 0;
     state.failAll = false;
     state.failNext = false;
+    state.failNextPay = false;
     state.errorCode = 'METER_DISCONNECTED';
     state.errorMessage = 'Electricity meter is disconnected';
     state.queryStatusOverride = null;
@@ -122,8 +126,10 @@ function createElectroCoServer(options = {}) {
         try {
           const { json: body } = await parseBody(req);
           if (typeof body.delayMs === 'number') state.delayMs = body.delayMs;
+          if (typeof body.payDelayMs === 'number') state.payDelayMs = body.payDelayMs;
           if (typeof body.failAll === 'boolean') state.failAll = body.failAll;
           if (typeof body.failNext === 'boolean') state.failNext = body.failNext;
+          if (typeof body.failNextPay === 'boolean') state.failNextPay = body.failNextPay;
           if (typeof body.errorCode === 'string') state.errorCode = body.errorCode;
           if (typeof body.errorMessage === 'string') state.errorMessage = body.errorMessage;
           if ('queryStatusOverride' in body) {
@@ -131,8 +137,10 @@ function createElectroCoServer(options = {}) {
           }
           sendJson(res, 200, {
             delayMs: state.delayMs,
+            payDelayMs: state.payDelayMs,
             failAll: state.failAll,
             failNext: state.failNext,
+            failNextPay: state.failNextPay,
             errorCode: state.errorCode,
             queryStatusOverride: state.queryStatusOverride,
           });
@@ -216,6 +224,10 @@ function createElectroCoServer(options = {}) {
 
       state.requests.push({ method, path: url.pathname, body, at: new Date().toISOString() });
 
+      if (state.payDelayMs > 0) {
+        await delay(state.payDelayMs);
+      }
+
       if (!body.reference || !body.meterNumber || !body.amount) {
         sendJson(res, 400, {
           status: 'FAILED',
@@ -225,8 +237,9 @@ function createElectroCoServer(options = {}) {
         return;
       }
 
-      if (state.failAll || state.failNext) {
+      if (state.failAll || state.failNext || state.failNextPay) {
         state.failNext = false;
+        state.failNextPay = false;
         const failed = {
           status: 'FAILED',
           reference: String(body.reference),
@@ -356,6 +369,10 @@ function createElectroCoServer(options = {}) {
 
       state.requests.push({ method, path: url.pathname, body, version: 'v2', at: new Date().toISOString() });
 
+      if (state.payDelayMs > 0) {
+        await delay(state.payDelayMs);
+      }
+
       if (!body.client_tx_id || !body.meter_id || !Number.isInteger(body.amount_piasters)) {
         sendJson(res, 400, {
           settlement_state: 'DECLINED',
@@ -365,8 +382,9 @@ function createElectroCoServer(options = {}) {
         return;
       }
 
-      if (state.failAll || state.failNext) {
+      if (state.failAll || state.failNext || state.failNextPay) {
         state.failNext = false;
+        state.failNextPay = false;
         const declined = {
           settlement_state: 'DECLINED',
           client_tx_id: String(body.client_tx_id),

@@ -81,6 +81,7 @@ function createAquaCoServer(options = {}) {
     delayMs: defaultDelayMs,
     failAll: false,
     failNext: false,
+    failNextPay: false,
     errorCode: 'AQUA_ERR_ACCOUNT_SUSPENDED',
     errorMessage: 'Water subscriber account is suspended',
     queryStatusOverride: null,
@@ -98,6 +99,7 @@ function createAquaCoServer(options = {}) {
     state.delayMs = defaultDelayMs;
     state.failAll = false;
     state.failNext = false;
+    state.failNextPay = false;
     state.errorCode = 'AQUA_ERR_ACCOUNT_SUSPENDED';
     state.errorMessage = 'Water subscriber account is suspended';
     state.queryStatusOverride = null;
@@ -130,6 +132,7 @@ function createAquaCoServer(options = {}) {
           if (typeof body.delayMs === 'number') state.delayMs = body.delayMs;
           if (typeof body.failAll === 'boolean') state.failAll = body.failAll;
           if (typeof body.failNext === 'boolean') state.failNext = body.failNext;
+          if (typeof body.failNextPay === 'boolean') state.failNextPay = body.failNextPay;
           if (typeof body.errorCode === 'string') state.errorCode = body.errorCode;
           if (typeof body.errorMessage === 'string') state.errorMessage = body.errorMessage;
           if ('queryStatusOverride' in body) {
@@ -139,6 +142,7 @@ function createAquaCoServer(options = {}) {
             delayMs: state.delayMs,
             failAll: state.failAll,
             failNext: state.failNext,
+            failNextPay: state.failNextPay,
             errorCode: state.errorCode,
             queryStatusOverride: state.queryStatusOverride,
           });
@@ -192,8 +196,9 @@ function createAquaCoServer(options = {}) {
         sendXml(res, 400, soapFault('AQUA_ERR_INVALID_REQUEST', 'Missing SubscriberNumber'));
         return;
       }
-      if (state.failAll || state.failNext) {
+      if (state.failAll || state.failNext || state.failNextPay) {
         state.failNext = false;
+        state.failNextPay = false;
         sendXml(res, 503, soapFault(state.errorCode, state.errorMessage));
         return;
       }
@@ -235,8 +240,9 @@ function createAquaCoServer(options = {}) {
         return;
       }
 
-      if (state.failAll || state.failNext) {
+      if (state.failAll || state.failNext || state.failNextPay) {
         state.failNext = false;
+        state.failNextPay = false;
         state.payments.set(ref, {
           status: 'REJECTED',
           errorCode: state.errorCode,
