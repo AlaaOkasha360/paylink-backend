@@ -61,7 +61,7 @@ Rules around it:
 
 **Rollback test (16 Dec):** a build whose `main.ts` threw on startup was deployed on purpose. The health wait failed, the previous image was restored automatically, and `/health` was `ok` again. Manual rollback to any deployed commit: `scripts/rollback.sh <sha>`.
 
-Coverage at the time of writing: 91.8% lines (69 tests). [UPDATE with the final pipeline run.]
+Final pipeline run (`9693da1`): 96.92% line coverage (1,136 / 1,172), 336 tests in 58 suites, 0 lint warnings.
 
 ---
 
@@ -81,14 +81,17 @@ Full table: [deployment-comparison.md](../deployment/deployment-comparison.md).
 
 ## Load-test result (NFR-2)
 
-Target: 100 payments per second for 60 s against the mock billers, < 1% errors, p95 < 1 s. Script: `test/load/payments.k6.js` (200 wallets, constant arrival rate).
+Target: 100 payments per second for 60 s against the mock billers, < 1% errors, p95 < 1 s. Script: `test/load/payments.k6.js` (1,200 wallets, constant arrival rate).
 
-| Metric | Result |
-|---|---|
-| Payments sent | [ ] |
-| Achieved rate (per s) | [ ] |
-| Error rate | [ ] |
-| p95 / p99 latency (ms) | [ ] / [ ] |
-| Thresholds passed | [ ] |
+| Metric | Target | First full run (PR #27) | Final run (PR #29) |
+|---|---|---:|---:|
+| Payments sent | 6,000 | 444 | **6,000** |
+| Payments completed | > 99% | 44 (9.9%) | **6,000 (100%)** |
+| HTTP error rate | < 1% | 14.1% | **0%** |
+| p95 / p99, all requests | p95 < 1,000 ms | 60,000 / 60,001 ms (client timeout) | **322 / 511 ms** |
+| p95 / p99, payments only | | 60,002 / 60,002 ms | **389 / 524 ms** |
+| All thresholds passed | yes | no | **yes** |
 
-[FILL from `test/load/results/summary.json` after the "Load test" workflow runs. If the payment endpoints are still missing at submission, write: "NFR-2 was not measured: the payment endpoints were not finished; the test reports 'not measured' instead of a misleading number."]
+The final run is [workflow run 50356423011](https://github.com/AlaaOkasha360/paylink-backend/actions/runs/50356423011) (18 Dec 2026), against the deployed stack (commit `9693da1`, PostgreSQL and RabbitMQ) on the team laptop. k6 reports 94.5 payments/s because it divides by the whole 63.5 s run, including the creation of the wallets. In the 60 s window it sent all 6,000 payments (100/s) and dropped none. Afterwards all 6,000 payments were `COMPLETED`, no wallet balance was negative, and 6,000 SMS and 6,000 push messages were `SENT`. All payments went to ElectroCo, so AquaCo (2-4 s per call) was not measured at this rate.
+
+**What the first run found:** `WalletService` opened its own transaction, on a second pool connection, inside the payment's transaction. With 10 payments in flight all 10 connections were held and each payment waited for an eleventh: a connection-pool deadlock, seen in `pg_stat_activity` as 10 sessions `idle in transaction`. The hold was also committed separately, so a payment rollback could have left money held. The unit tests missed it because they mock the transaction. PR #28 makes `WalletService` join the caller's transaction through `TransactionRunner`, with a regression test.
