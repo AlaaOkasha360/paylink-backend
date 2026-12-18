@@ -169,6 +169,54 @@ describe('ReconciliationService & SettlementUploadedObserver', () => {
     );
   });
 
+  describe('an Unknown payment that the file does not list (US-37 AC2)', () => {
+    const upload = (settlementDate: string) => {
+      paymentSnapshots = [
+        {
+          paymentReference: 'PAY-LOST',
+          billAmount: Money.fromDecimalString('125.50'),
+          status: 'UNKNOWN',
+        },
+      ];
+      return service.uploadAndReconcile({
+        billerId: 'biller-electroco',
+        billerCode: 'electroco',
+        settlementDate,
+        csvContent: 'payment_reference,amount,status\nPAY-OTHER,10.00,COMPLETED',
+      });
+    };
+
+    it('fails the payment, which releases the hold, and shows it in the report', async () => {
+      const result = await upload('2026-12-17');
+
+      expect(paymentResultPort.applyBillerResult).toHaveBeenCalledTimes(1);
+      expect(paymentResultPort.applyBillerResult).toHaveBeenCalledWith(
+        expect.objectContaining({
+          reference: 'PAY-LOST',
+          outcome: 'FAILED',
+          source: 'SETTLEMENT',
+        }),
+      );
+      expect(result.resolvedUnknownCount).toBe(1);
+      expect(
+        result.discrepancies.find((r) => r.paymentReference === 'PAY-LOST')
+          ?.discrepancyType,
+      ).toBe(DiscrepancyType.MISSING_IN_FILE);
+    });
+
+    it('leaves it Unknown while the day is not over: the file may still be incomplete', async () => {
+      const today = new Date().toISOString().slice(0, 10);
+
+      const result = await upload(today);
+
+      expect(paymentResultPort.applyBillerResult).not.toHaveBeenCalled();
+      expect(result.resolvedUnknownCount).toBe(0);
+      expect(
+        storedRecords.some((r) => r.paymentReference === 'PAY-LOST'),
+      ).toBe(false);
+    });
+  });
+
   it('is idempotent when uploading the same valid file twice (0 duplicate rows)', async () => {
     paymentSnapshots = [
       {

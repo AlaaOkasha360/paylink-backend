@@ -37,9 +37,14 @@ import { PaymentCompletedObserver } from './observer/payment-completed.observer'
     PaymentFailedObserver,
     PaymentUnknownObserver,
 
+    // Every payment message goes out on each of these channels (FR-22: SMS and push).
     {
-      provide: DI_TOKENS.NOTIFICATION_PROVIDER,
-      useExisting: SmsNotificationProvider,
+      provide: DI_TOKENS.NOTIFICATION_PROVIDERS,
+      inject: [SmsNotificationProvider, PushNotificationProvider],
+      useFactory: (
+        sms: SmsNotificationProvider,
+        push: PushNotificationProvider,
+      ) => [sms, push],
     },
   ],
 })

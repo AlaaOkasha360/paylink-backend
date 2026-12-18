@@ -196,9 +196,9 @@ function createAquaCoServer(options = {}) {
         sendXml(res, 400, soapFault('AQUA_ERR_INVALID_REQUEST', 'Missing SubscriberNumber'));
         return;
       }
-      if (state.failAll || state.failNext || state.failNextPay) {
+      // failNextPay is left alone here: it refuses the next payment, not the inquiry before it.
+      if (state.failAll || state.failNext) {
         state.failNext = false;
-        state.failNextPay = false;
         sendXml(res, 503, soapFault(state.errorCode, state.errorMessage));
         return;
       }
