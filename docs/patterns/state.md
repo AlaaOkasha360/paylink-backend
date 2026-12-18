@@ -32,7 +32,7 @@ compiler or the reader see which transitions a status allows.
 
 ## 2. Code Before
 
-Commit message `feat: implement payment status transitions` (TDD: the failing tests were committed first as `test: failing tests for the payment state machine`). Run `git log --oneline` and write the two hashes here: `<HASH_BEFORE_TEST>`, `<HASH_BEFORE_CODE>`.
+Commit message `feat: implement payment status transitions` (TDD: the failing tests were committed first as `test: failing tests for the payment state machine`). Run `git log --oneline` and write the two hashes here: `70a8f84`, `9064c0b`.
 
 ```ts
 export function nextStatus(from: PaymentStatus, event: PaymentEventType): PaymentStatus {
@@ -61,7 +61,7 @@ export function nextStatus(from: PaymentStatus, event: PaymentEventType): Paymen
 
 **Prompt** (structured; edit it to match what you really asked if you worded it differently):
 > **Role:** senior NestJS engineer practising TDD.
-> **Context:** `payment-state-machine.ts` (commit `<HASH_BEFORE_CODE>`) decides the next status with an `if / else` chain; every test in `payment-state-machine.spec.ts` passes.
+> **Context:** `payment-state-machine.ts` (commit `9064c0b`) decides the next status with an `if / else` chain; every test in `payment-state-machine.spec.ts` passes.
 > **Task:** refactor to the State pattern in `domain/state/`: one class per status, every event forbidden by default, a status overrides only the events that are legal for it, a factory from status to state, and `nextStatus` kept as the single entry point.
 > **Constraints:** `domain/` imports nothing outside `lib/` and its own module; no change to the existing tests; `Unknown` has no path to `Refunded`.
 > **Output:** the files by path and the extra tests.
@@ -105,5 +105,5 @@ export class FundsHeldState extends PaymentState {
 }
 ```
 
-- **TDD Git evidence (not squashed):** `<HASH_BEFORE_TEST>` red, `<HASH_BEFORE_CODE>` green (code before), `<HASH_REFACTOR>` refactor to State. Find them with `git log --oneline -- src/app/payment-processing/domain/state`.
+- **TDD Git evidence (not squashed):** `70a8f84` red, `9064c0b` green (code before), `87f893f` refactor to State. Find them with `git log --oneline -- src/app/payment-processing/domain/state`.
 - **Verification:** `payment-state-machine.spec.ts` checks every legal transition and every illegal pair (including `Unknown -> Refunded`), `payment-transitions.service.spec.ts` checks that a failed save changes nothing, and `typeorm-payment.repository.spec.ts` covers the stale status.

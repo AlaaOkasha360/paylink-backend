@@ -27,7 +27,7 @@ re-testing all the others.
 
 ## 2. Code Before
 
-Commit message `feat: add fraud check service` (red tests first: `test: failing tests for fraud checks`). Hashes: `<HASH_BEFORE_TEST>`, `<HASH_BEFORE_CODE>`.
+Commit message `feat: add fraud check service` (red tests first: `test: failing tests for fraud checks`). Hashes: `36c24cd`, `8c27a8b`.
 
 ```ts
 private reasonFor({ account, billAmount, totalAmount, activity }: FraudCheckRequest) {
@@ -47,7 +47,7 @@ private reasonFor({ account, billAmount, totalAmount, activity }: FraudCheckRequ
 
 **Prompt** (edit it to match what you really asked if you worded it differently):
 > **Role:** senior NestJS engineer practising TDD.
-> **Context:** `FraudCheckService.reasonFor` (commit `<HASH_BEFORE_CODE>`) checks four rules with an `if` chain; the tests in `fraud-check.service.spec.ts` pass.
+> **Context:** `FraudCheckService.reasonFor` (commit `8c27a8b`) checks four rules with an `if` chain; the tests in `fraud-check.service.spec.ts` pass.
 > **Task:** refactor to Chain of Responsibility in `domain/rule/`: a `FraudRule` interface with `setNext` and `handle`, a base class that runs its own check and then passes the request on, one class per rule, and a factory that builds the chain in the required order.
 > **Constraints:** `domain/` imports nothing from `lib/config` or NestJS (limits arrive as plain values); the first failing rule wins and its reason is returned unchanged; keep the old tests green.
 > **Output:** files by path, one test file per rule and a test of the order.
@@ -86,6 +86,6 @@ first.setNext(new AmountRule(min, max))
      .setNext(new VelocityRule(maxPayments));
 ```
 
-- **TDD Git evidence (not squashed):** `<HASH_BEFORE_TEST>` red, `<HASH_BEFORE_CODE>` green (code before), `<HASH_REFACTOR>` refactor to the chain. Find them with `git log --oneline -- src/app/fraud-checks`.
+- **TDD Git evidence (not squashed):** `36c24cd` red, `8c27a8b` green (code before), `f9e8ff6` refactor to the chain. Find them with `git log --oneline -- src/app/fraud-checks`.
 - **Verification:** `fraud-rules.spec.ts` (one block per rule, boundaries 5.00 / 10,000.00 / the daily limits / the 6th payment, and the order), `fraud-check.service.spec.ts`, `activity-window.spec.ts`; the exact rule text is stored in `payments.failure_reason`, checked in `payment.service.spec.ts`.
 - **Decisions:** `docs/design/member2-fraud-decisions.md`.
