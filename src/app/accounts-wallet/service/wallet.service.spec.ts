@@ -3,6 +3,7 @@ import type { ConfigService } from '@nestjs/config';
 import type { DataSource, EntityManager } from 'typeorm';
 
 import type { PayLinkConfig } from '../../../lib/config/app.config';
+import { TypeOrmTransactionRunner } from '../../../lib/db/transaction-runner';
 import { Money } from '../../../lib/utils/money';
 import type { AuditPort } from '../../audit/interface/audit.port';
 import type { LedgerPosting } from '../domain/ledger/ledger-calculator';
@@ -28,6 +29,7 @@ describe('WalletService', () => {
   let ledgerEntryRepository: LedgerEntryRepository;
   let auditPort: AuditPort;
   let dataSource: DataSource;
+  let transaction: TypeOrmTransactionRunner;
   let configService: ConfigService<PayLinkConfig, true>;
 
   beforeEach(() => {
@@ -125,8 +127,9 @@ describe('WalletService', () => {
       }),
     } as unknown as ConfigService<PayLinkConfig, true>;
 
+    transaction = new TypeOrmTransactionRunner(dataSource);
     service = new WalletService(
-      dataSource,
+      transaction,
       walletRepository,
       ledgerEntryRepository,
       configService,
@@ -163,6 +166,28 @@ describe('WalletService', () => {
       '300.25',
     );
     expect(cashResult.balances.heldBalance.toDecimalString()).toBe('0.00');
+  });
+
+  it("joins the caller's transaction instead of taking a second connection", async () => {
+    await service.topUpWallet('acc-customer', {
+      amount: '1000.00',
+      method: TopUpMethod.SIMULATED_CARD,
+    });
+    const openTransaction = jest.spyOn(dataSource, 'transaction');
+    openTransaction.mockClear();
+    const amount = Money.fromDecimalString('100.00');
+    const noFee = Money.fromDecimalString('0.00');
+
+    await transaction.run(async () => {
+      await service.holdFunds('wal-customer', amount, 'PAY-1', 'acc-customer');
+      await service.finalizeCharge('wal-customer', amount, noFee, null, 'PAY-1');
+      await service.holdFunds('wal-customer', amount, 'PAY-2', 'acc-customer');
+      await service.releaseHold('wal-customer', amount, 'PAY-2', 'SYSTEM', 'Refused');
+      await service.credit('wal-customer', amount, 'PAY-1', 'SYSTEM', 'Refund');
+    });
+
+    // Every extra call would take another pool connection while the first is held.
+    expect(openTransaction).toHaveBeenCalledTimes(1);
   });
 
   it('rejects invalid top-up amounts or methods', async () => {
