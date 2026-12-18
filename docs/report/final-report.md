@@ -29,11 +29,11 @@ PayLink meets or exceeds every minimum requirement in Sections 3 and 4 of the St
 | Feature modules (§3.1) | ≥ 6 | **10** (`accounts-wallet`, `audit`, `biller-catalog`, `biller-integration`, `fees-commissions`, `fraud-checks`, `health`, `notifications`, `payment-processing`, `reconciliation`) |
 | Relational database (§3.4) | ≥ 10 tables + migrations | **12 tables** across 2 TypeORM migrations (auto-applied on Docker start via `DB_MIGRATIONS_RUN=true`) |
 | REST API + OpenAPI (§3.4) | ≥ 20 endpoints | **29 REST endpoints** documented with Swagger/OpenAPI at `/docs` (`/docs-json`) |
-| Functional requirements (§3.2) | All `Must` + key `Should` | **FR-1–FR-26** implemented (including FR-6 biller & individual service CRUD, FR-17 agent payments + 40% commission, FR-24 runtime fee & limit updates). `FR-27`, `FR-28`, and `NetCo` are optional (`Could`). |
+| Functional requirements (§3.2) | All `Must` + key `Should` | **FR-1–FR-26** implemented (including FR-6 biller & individual service CRUD, FR-17 agent payments + 40% commission, FR-22 SMS and push messages, FR-24 runtime fee & limit updates). `FR-27`, `FR-28`, and `NetCo` are optional (`Could`). |
 | Mock billers (§2.4) | ≥ 3 distinct formats | **3** standalone zero-dep mock servers (`ElectroCo` REST JSON v1/v2, `AquaCo` SOAP XML, `TopUpNet` async callback REST) with `/__control/*` fault injection |
 | Design patterns (§4.3) | ≥ 5 with critique notes | **6** (`Strategy`, `State`, `Chain of Responsibility`, `Adapter + Factory`, `Command`, `Observer`) |
 | TDD evidence (§4.2) | ≥ 3 features | **4** features with unsquashed Red → Green → Refactor commit history |
-| Test coverage & hard cases (§4.2) | ≥ 70% lines, 8/8 | **58 suites / 329 tests passed**, **0 lint warnings/errors**, **96.89% line coverage**, **8/8 hard cases** automated |
+| Test coverage & hard cases (§4.2) | ≥ 70% lines, 8/8 | **58 suites / 336 tests passed**, **0 lint warnings/errors**, **96.92% line coverage**, **8/8 hard cases** automated |
 | Simple client (§3.4) | Web page or CLI | Swagger UI (`/docs`) **and** zero-dependency CLI (`scripts/paylink-cli.mjs`) |
 | Prompt log (§4.10) | ≥ 5 new (≥ 5 fixed/rejected) | **17 Phase 2 entries** (10 fixed, 7 rejected / rejected & fixed; **28 total** across Phases 1–2) |
 
@@ -101,16 +101,17 @@ pkg         -> lib only
 | **Biller call** | ElectroCo < 1 s, **AquaCo 2–4 s**, TopUpNet async | Non-blocking HTTP (`FetchHttpClient`) and a separate concurrency bulkhead (400 in-flight) per biller. At 100/s, AquaCo alone requires 200–400 concurrent requests. |
 | **Wallet hold / charge** | Row lock on one wallet per payment | Locks are per wallet (`SELECT ... FOR UPDATE`), so different customers do not block each other. The load test spreads payments round-robin across **1,200 wallets** (`ceil(6000 / 5)`) so each wallet stays within the real `5/60 s` velocity rule and `5,000 EGP` basic daily limit. |
 | **Database** | Multiple writes per payment (payment, status log, ledger, audit) | Short transactions; external biller calls always execute **outside** DB transactions. Ledger and audit commit together. |
-| **Notifications** | SMS with up to 3 retries | Off the request path: payment publishes a domain event after commit and returns immediately. |
+| **Notifications** | SMS and push, each with up to 3 attempts | Off the request path: payment publishes a domain event after commit and returns immediately. |
 
-- **Likely bottlenecks:** TypeORM's default PostgreSQL connection pool (10 connections), AquaCo's 2–4 s response time if traffic shifts to water bills, and single-laptop CPU/RAM.
+- **Measured:** 6,000 of 6,000 payments completed at 100/s for 60 s, 0% errors, p95 322 ms (Section 8).
+- **Likely bottlenecks:** TypeORM's default PostgreSQL connection pool (10 connections; one per payment since PR #28, see Section 8), AquaCo's 2–4 s response time if traffic shifts to water bills, and single-laptop CPU/RAM.
 
 ### Availability & Resilience (NFR-3)
 
 | Failure Mode | Impact | Implemented Mitigation |
 |---|---|---|
-| **One biller down or slow** | Only that biller's payments fail or become `Unknown` | Per-biller 10 s timeout, circuit breaker (ignoring 4xx business refusals), and bulkhead (0 failures on ElectroCo during an AquaCo outage). `Unknown` payments are re-queried at 1, 5, and 15 min and never auto-refunded. |
-| **SMS provider down** | Payment still completes | Retried 3 times asynchronously, then marked `UNDELIVERED` (Hard Case 5). |
+| **One biller down or slow** | Only that biller's payments fail or become `Unknown` | Per-biller 10 s timeout, circuit breaker (ignoring 4xx business refusals), and bulkhead (0 failures on ElectroCo during an AquaCo outage). `Unknown` payments are re-queried at 1, 5, and 15 min and never refunded on a timeout. They become `Failed` and the hold is released only on a biller refusal, or when a finished day's settlement file does not list them. |
+| **SMS provider down** | Payment still completes; push still arrives | Each channel is tried 3 times asynchronously, then marked `UNDELIVERED` (Hard Case 5). |
 | **RabbitMQ down** | Payments continue; events during outage are logged as lost | `publish()` has a 2 s timeout and never throws; `/health` returns `503`; automatic reconnect. Transactional outbox is noted as future work. |
 | **PostgreSQL down** | No payments (by design: no money movement without the ledger) | `/health` returns `503`. |
 | **App crash / bad release** | Brief downtime until restart or rollback | `restart: unless-stopped`; `scripts/deploy.sh` checks `/health` and automatically rolls back to the previous image on failure. |
@@ -152,21 +153,21 @@ Full notes (problem, code before, structured AI refactoring prompt & answer, eng
 
 ### Automated Test & Coverage Summary (Verified via `npm run lint`, `npm run build`, `npm run test:cov`)
 - **Lint (`oxlint --type-aware src/`):** **0 warnings, 0 errors** across **210 files** (111 rules).
-- **Test Suites:** **58 passed / 58 total** (**329 tests passed**, 0 failed).
+- **Test Suites:** **58 passed / 58 total** (**336 tests passed**, 0 failed).
 - **Domain & Service Coverage (CI gate ≥ 70% lines):**
-  - **Lines:** **96.89%** (`1122 / 1158`) · **Statements:** **96.89%** (`1186 / 1224`) · **Functions:** **99.08%** (`216 / 218`) · **Branches:** **80.44%** (`621 / 772`)
+  - **Lines:** **96.92%** (`1136 / 1172`) · **Statements:** **96.93%** (`1200 / 1238`) · **Functions:** **99.09%** (`219 / 221`) · **Branches:** **80.81%** (`632 / 782`)
 
 | Module (`domain` + `service` + `lib/utils`) | Lines Covered | Line % |
 |---|---:|---:|
-| `accounts-wallet` | 225 / 231 | **97.40%** |
+| `accounts-wallet` | 230 / 236 | **97.46%** |
 | `audit` | 17 / 17 | **100.00%** |
 | `biller-catalog` | 117 / 132 | **88.64%** |
 | `biller-integration` | 96 / 96 | **100.00%** |
 | `fees-commissions` | 133 / 140 | **95.00%** |
 | `fraud-checks` | 99 / 99 | **100.00%** |
-| `notifications` | 35 / 35 | **100.00%** |
+| `notifications` | 38 / 38 | **100.00%** |
 | `payment-processing` | 277 / 279 | **99.28%** |
-| `reconciliation` | 77 / 80 | **96.25%** |
+| `reconciliation` | 83 / 86 | **96.51%** |
 | `lib/utils` (`money.ts`) | 46 / 49 | **93.88%** |
 
 - **OpenAPI / Swagger Coverage:** **29 documented REST endpoints** verified via Swagger tests (`test/integration/member1-swagger.spec.ts` — 17 endpoints including FR-6 `POST/PATCH /admin/billers/:id/services`; `payments-api.spec.ts` — 7 payment & support endpoints; `final-wiring-swagger.spec.ts` — 2 FR-24 `/admin/config/limits` endpoints + DI singleton wiring; `topupnet-callback-swagger.spec.ts` — `POST /callbacks/topupnet`; plus `GET /notifications/payment/:reference` and `GET /health`).
@@ -224,7 +225,20 @@ src/app/biller-integration/adapter/electroco/v2/electroco-v2.adapter.spec.ts
 
 ### Load Test (NFR-2: 100 payments/sec × 60 s)
 - **Script:** `test/load/payments.k6.js` (run via `scripts/load-test.sh` or manual GitHub Actions workflow `.github/workflows/load-test.yml`). Seeds `electroco`, creates/tops up **1,200 wallets** in batched HTTP calls (`ceil(6000 / 5)`), selects wallets round-robin to stay within the real `5/60 s` velocity rule and `5,000 EGP` basic daily limit, passes `x-account-id` and `Idempotency-Key`, and verifies `http_req_failed < 1%`, `p(95) < 1000 ms`, and `> 99%` `status === 'COMPLETED'`.
-- **Measured result:** *Pending live run on the self-hosted Docker runner* (execute the manual `Load test` workflow after merging this PR and paste metrics from `test/load/results/summary.json` before uploading the final PDF; if not yet run, report `not measured`). On 16 Dec (prior to PR #26), a stub-API dry run confirmed the generator sustains 99.8 req/s (not a PayLink result).
+- **Measured result: passed.**
+
+| Metric | Target | First full run (PR #27) | Final run (PR #29) |
+|---|---|---:|---:|
+| Payments sent | 6,000 | 444 | **6,000** |
+| Payments completed | > 99% | 44 (9.9%) | **6,000 (100%)** |
+| HTTP error rate | < 1% | 14.1% | **0%** |
+| p95 / p99, all requests | p95 < 1,000 ms | 60,000 / 60,001 ms (client timeout) | **322 / 511 ms** |
+| p95 / p99, payments only | | 60,002 / 60,002 ms | **389 / 524 ms** |
+| All thresholds passed | yes | no | **yes** |
+
+The final run is [workflow run 50356423011](https://github.com/AlaaOkasha360/paylink-backend/actions/runs/50356423011) (18 Dec 2026), against the deployed stack (commit `9693da1`, PostgreSQL and RabbitMQ) on the team laptop. k6 reports 94.5 payments/s because it divides by the whole 63.5 s run, including the creation of the wallets. In the 60 s window it sent all 6,000 payments (100/s) and dropped none. Afterwards all 6,000 payments were `COMPLETED`, no wallet balance was negative, and 6,000 SMS and 6,000 push messages were `SENT`. All payments went to ElectroCo, so AquaCo (2-4 s per call) was not measured at this rate.
+
+**What the first run found:** `WalletService` opened its own transaction, on a second pool connection, inside the payment's transaction. With 10 payments in flight all 10 connections were held and each payment waited for an eleventh: a connection-pool deadlock, seen in `pg_stat_activity` as 10 sessions `idle in transaction`. The hold was also committed separately, so a payment rollback could have left money held. The unit tests missed it because they mock the transaction. PR #28 makes `WalletService` join the caller's transaction through `TransactionRunner`, with a regression test.
 
 ### One-Page Deployment Comparison (`docs/deployment/deployment-comparison.md`)
 
@@ -257,7 +271,8 @@ src/app/biller-integration/adapter/electroco/v2/electroco-v2.adapter.spec.ts
    - **Financial invariants:** Proposed floating-point money (`Number(...) * 100` in ElectroCo v2), auto-refunding `Unknown` payments after 3 retries (violating §2.5), a fictitious `Cancelled` state, a single-balance wallet instead of `available`/`held` derived from the ledger, and reading `dailyLimit` from the caller instead of config.
    - **Architecture & DI wiring:** Re-exported `NotificationService` (breaking Observer decoupling), injected TypeORM repositories into pure Strategy classes, imported `lib/config` inside `domain/`, copied customer PII (`phone`) into broker events instead of using `AccountContactPort`, and required `useExisting` (not `useClass`) on `DI_TOKENS.FRAUD_CHECK_PORT` so runtime FR-24 limit updates share a single `FraudCheckService` instance.
    - **Integration & load-test realism:** `oxlint --type-aware`, `tsc`, Jest, and end-to-end review caught `TS1272` decorator interface imports, async assertions that could never fail, DST day-boundary bugs, schema column drift between Phase 1's ER diagram and entities, `DI_TOKENS.UNKNOWN_PAYMENT_SCHEDULER` missing its export alias, and a 200-wallet k6 profile that would violate the real `5/60 s` velocity rule on ~83% of requests.
-3. **Key takeaway:** Structured prompts (Role, Context, Constraints, Output) cut boilerplate dramatically, **yet 100% of Phase 2 AI outputs (17/17) required human fixes or rejection before merging** — proving that AI accelerates typing while engineering judgement and automated tests guarantee correctness.
+   - **Concurrency that mocks hide:** the AI-generated `WalletService` opened a second transaction inside the payment's transaction. All 329 tests passed because they mock the transaction; the first full load test froze the application (Section 8).
+3. **Key takeaway:** Structured prompts (Role, Context, Constraints, Output) cut boilerplate dramatically, **yet all 17 logged Phase 2 AI answers needed fixes or rejection** — AI accelerates typing, while engineering judgement, automated tests and a realistic load test are what establish correctness.
 
 ---
 
@@ -266,6 +281,6 @@ src/app/biller-integration/adapter/electroco/v2/electroco-v2.adapter.spec.ts
 - **Duration:** Maximum 8 minutes (led by Member 3, Abdelsalam):
   1. **0:00–0:45 — Startup & Seeding:** Run `cp .env.example .env && docker compose up --build`, verify `GET /health` (PostgreSQL + RabbitMQ + 3 mock billers), run `./scripts/seed-billers.sh`, and show Swagger UI (29 endpoints) / `paylink-cli.mjs`.
   2. **0:45–3:00 — Act 1 (Pay a Bill):** Register/verify Sara, top up `500.00 EGP`, inquire ElectroCo meter `123456` (`350.00 + 2.50 = 352.50`), pay with `Idempotency-Key` (`COMPLETED`), replay the same key (Hard Case 1 — zero extra charge), show ledger, support history, and notification.
-  3. **3:00–5:15 — Act 2 (Failed Payment Refunded + Timeout):** Trigger AquaCo `failNextPay: true` → `Failed → Refunded`, hold released back to `availableBalance`, SMS reason logged; briefly demonstrate ElectroCo `payDelayMs: 12000` → `UNKNOWN` with funds still held (never auto-refunded).
+  3. **3:00–5:15 — Act 2 (Failed Payment Refunded + Timeout):** Trigger AquaCo `failNextPay: true` → `Failed → Refunded`, hold released back to `availableBalance`, SMS and push with the reason logged; briefly demonstrate ElectroCo `payDelayMs: 12000` → `UNKNOWN` with funds still held (never auto-refunded).
   4. **5:15–6:30 — Act 3 (ElectroCo v2 Proof):** Switch `ELECTROCO_API_VERSION=v2`, verify `/v2/settlements`, integer piasters (`12550`), HMAC signature, and `git diff --name-only` from PR #17.
-  5. **6:30–8:00 — Act 4 (CI/CD & Deploy):** Show GitHub Actions run (`build-lint-test` with 96.89% coverage, `images`, `deploy` + `/health`), `Load test` result, rollback command (`scripts/rollback.sh`), and key AI lessons.
+  5. **6:30–8:00 — Act 4 (CI/CD & Deploy):** Show GitHub Actions run (`build-lint-test` with 96.92% coverage, `images`, `deploy` + `/health`), `Load test` result, rollback command (`scripts/rollback.sh`), and key AI lessons.
