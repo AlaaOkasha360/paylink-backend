@@ -32,6 +32,13 @@ This starts the whole system and waits for each part to be healthy:
 
 The mocks can be told to fail, slow down or send duplicate callbacks through their `/__control/*` endpoints (used by the hard-case tests; not part of the PayLink API).
 
+Seed the three default billers (`electroco`, `aquaco`, `topupnet`) into a fresh database (idempotent) or run an end-to-end demo via the included zero-dependency CLI client:
+
+```bash
+./scripts/seed-billers.sh
+node scripts/paylink-cli.mjs demo   # or: node scripts/paylink-cli.mjs help
+```
+
 Stop with `docker compose down` (add `-v` to also delete the database and broker data).
 
 ## Tests
@@ -72,7 +79,7 @@ Do not commit `.env` or real secrets.
 - `mock-billers/` — mock servers for ElectroCo, AquaCo, TopUpNet (and optional NetCo).
 - `docs/` — requirements, Mermaid design sources, ADRs, pattern notes, deployment comparison, prompt log, and final report.
 - `.github/workflows/` — `ci.yml` (lint, build, tests with coverage, image builds, deploy on `main`) and `load-test.yml` (manual k6 run).
-- `scripts/` — `deploy.sh`, `rollback.sh`, `load-test.sh`.
+- `scripts/` — `deploy.sh`, `rollback.sh`, `load-test.sh`, `seed-billers.sh`, `paylink-cli.mjs`.
 
 ## Dependency rules
 
