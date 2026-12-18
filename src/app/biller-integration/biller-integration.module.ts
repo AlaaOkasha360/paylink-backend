@@ -49,9 +49,14 @@ import { TopUpNetCallbackService } from './service/topupnet-callback.service';
     },
     TopUpNetCallbackService,
     RetrySchedulerService,
+    {
+      provide: DI_TOKENS.UNKNOWN_PAYMENT_SCHEDULER,
+      useExisting: RetrySchedulerService,
+    },
   ],
   exports: [
     DI_TOKENS.BILLER_ADAPTER_FACTORY,
+    DI_TOKENS.UNKNOWN_PAYMENT_SCHEDULER,
     BillerAdapterFactory,
     BillerResilienceService,
     BillerCallbackLogRepository,

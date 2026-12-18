@@ -71,6 +71,40 @@ export class UpdateBillerDto {
   reason!: string;
 }
 
+export class AddBillerServiceDto extends CreateBillerServiceDto {
+  @ApiPropertyOptional({ example: 'admin-1' })
+  actorId?: string;
+
+  @ApiProperty({ example: 'Add prepaid meter recharge service' })
+  reason!: string;
+}
+
+export class UpdateBillerServiceDto {
+  @ApiPropertyOptional({ example: 'Commercial Electricity Bill' })
+  serviceName?: string;
+
+  @ApiPropertyOptional({ enum: BillerServiceType })
+  serviceType?: BillerServiceType;
+
+  @ApiPropertyOptional({ example: '10.00' })
+  minAmount?: string;
+
+  @ApiPropertyOptional({ example: '10000.00' })
+  maxAmount?: string;
+
+  @ApiPropertyOptional({ type: [String], example: ['meterNumber'] })
+  requiredFields?: string[];
+
+  @ApiPropertyOptional({ example: false })
+  isEnabled?: boolean;
+
+  @ApiPropertyOptional({ example: 'admin-1' })
+  actorId?: string;
+
+  @ApiProperty({ example: 'Disable service during tariff update' })
+  reason!: string;
+}
+
 export class BillerServiceResponseDto {
   @ApiProperty()
   id!: string;

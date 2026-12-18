@@ -16,8 +16,8 @@ on:
         description: Duration (k6 format, e.g. 60s)
         default: 60s
       wallets:
-        description: Number of wallets to spread the load over
-        default: '200'
+        description: Number of wallets to spread the load over (1200 keeps 100/s x 60s within 5 payments/min/wallet)
+        default: '1200'
 
 permissions:
   contents: read

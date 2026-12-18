@@ -47,6 +47,22 @@ export interface UpdateBillerInput {
   reason: string;
 }
 
+export interface AddBillerServiceInput extends CreateBillerServiceInput {
+  actorId: string;
+  reason: string;
+}
+
+export interface UpdateBillerServiceInput {
+  serviceName?: string;
+  serviceType?: BillerServiceType;
+  minAmount?: string;
+  maxAmount?: string;
+  requiredFields?: string[];
+  isEnabled?: boolean;
+  actorId: string;
+  reason: string;
+}
+
 export interface BillerWithServices {
   biller: BillerEntity;
   services: BillerServiceEntity[];
@@ -250,6 +266,178 @@ export class BillerCatalogService {
             protocol: updated.protocol,
             timeoutSeconds: updated.timeoutSeconds,
             status: updated.status,
+            isEnabled: updated.isEnabled,
+          },
+          reason,
+        },
+        manager,
+      );
+
+      return updated;
+    });
+  }
+
+  async addService(
+    billerId: string,
+    input: AddBillerServiceInput,
+  ): Promise<BillerServiceEntity> {
+    const serviceName = input.serviceName?.trim();
+    const reason = input.reason?.trim();
+
+    if (!serviceName) {
+      throw new BadRequestException('serviceName is required');
+    }
+    if (!reason) {
+      throw new BadRequestException(
+        'A reason is required for admin biller service creation',
+      );
+    }
+
+    const biller = await this.billerRepository.findById(billerId);
+    if (!biller) {
+      throw new NotFoundException(`Biller ${billerId} not found`);
+    }
+
+    const min = this.parseNonNegativeMoney(
+      input.minAmount ?? '5.00',
+      'minAmount',
+    );
+    const max = this.parseNonNegativeMoney(
+      input.maxAmount ?? '10000.00',
+      'maxAmount',
+    );
+    if (min.greaterThan(max)) {
+      throw new BadRequestException(
+        `Service "${serviceName}" minAmount cannot exceed maxAmount`,
+      );
+    }
+
+    return this.dataSource.transaction(async (manager) => {
+      const [created] = await this.billerServiceRepository.createMany(
+        [
+          {
+            billerId: biller.id,
+            serviceName,
+            serviceType: input.serviceType,
+            minAmount: min.toDecimalString(),
+            maxAmount: max.toDecimalString(),
+            requiredFields: input.requiredFields ?? [],
+            isEnabled: true,
+          },
+        ],
+        manager,
+      );
+
+      await this.auditPort.record(
+        {
+          actorId: input.actorId?.trim() || 'ADMIN',
+          actorType: 'ADMIN',
+          action: 'CREATE_BILLER_SERVICE',
+          entityType: 'BILLER_SERVICE',
+          entityId: created.id,
+          before: null,
+          after: {
+            billerId: biller.id,
+            serviceName: created.serviceName,
+            serviceType: created.serviceType,
+            minAmount: created.minAmount,
+            maxAmount: created.maxAmount,
+            requiredFields: created.requiredFields,
+            isEnabled: created.isEnabled,
+          },
+          reason,
+        },
+        manager,
+      );
+
+      return created;
+    });
+  }
+
+  async updateService(
+    billerId: string,
+    serviceId: string,
+    input: UpdateBillerServiceInput,
+  ): Promise<BillerServiceEntity> {
+    const reason = input.reason?.trim();
+    if (!reason) {
+      throw new BadRequestException(
+        'A reason is required for admin biller service updates',
+      );
+    }
+
+    const existing = await this.billerServiceRepository.findById(serviceId);
+    if (!existing || existing.billerId !== billerId) {
+      throw new NotFoundException(
+        `Service ${serviceId} for biller ${billerId} not found`,
+      );
+    }
+
+    const nextMin =
+      input.minAmount !== undefined
+        ? this.parseNonNegativeMoney(input.minAmount, 'minAmount')
+        : this.parseNonNegativeMoney(existing.minAmount, 'minAmount');
+    const nextMax =
+      input.maxAmount !== undefined
+        ? this.parseNonNegativeMoney(input.maxAmount, 'maxAmount')
+        : this.parseNonNegativeMoney(existing.maxAmount, 'maxAmount');
+    if (nextMin.greaterThan(nextMax)) {
+      throw new BadRequestException('minAmount cannot exceed maxAmount');
+    }
+
+    if (input.serviceName !== undefined && !input.serviceName.trim()) {
+      throw new BadRequestException('serviceName cannot be empty');
+    }
+
+    return this.dataSource.transaction(async (manager) => {
+      const before = {
+        serviceName: existing.serviceName,
+        serviceType: existing.serviceType,
+        minAmount: existing.minAmount,
+        maxAmount: existing.maxAmount,
+        requiredFields: existing.requiredFields,
+        isEnabled: existing.isEnabled,
+      };
+
+      if (input.serviceName !== undefined) {
+        existing.serviceName = input.serviceName.trim();
+      }
+      if (input.serviceType !== undefined) {
+        existing.serviceType = input.serviceType;
+      }
+      existing.minAmount = nextMin.toDecimalString();
+      existing.maxAmount = nextMax.toDecimalString();
+      if (input.requiredFields !== undefined) {
+        existing.requiredFields = [...input.requiredFields];
+      }
+      if (input.isEnabled !== undefined) {
+        existing.isEnabled = input.isEnabled;
+      }
+
+      const updated = await this.billerServiceRepository.save(
+        existing,
+        manager,
+      );
+
+      const action =
+        input.isEnabled === false
+          ? 'DISABLE_BILLER_SERVICE'
+          : 'UPDATE_BILLER_SERVICE';
+
+      await this.auditPort.record(
+        {
+          actorId: input.actorId?.trim() || 'ADMIN',
+          actorType: 'ADMIN',
+          action,
+          entityType: 'BILLER_SERVICE',
+          entityId: updated.id,
+          before,
+          after: {
+            serviceName: updated.serviceName,
+            serviceType: updated.serviceType,
+            minAmount: updated.minAmount,
+            maxAmount: updated.maxAmount,
+            requiredFields: updated.requiredFields,
             isEnabled: updated.isEnabled,
           },
           reason,

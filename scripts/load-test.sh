@@ -14,6 +14,10 @@ docker run --rm --network host \
   -e BASE_URL="${BASE_URL:-http://localhost:3000}" \
   -e RATE="${RATE:-100}" \
   -e DURATION="${DURATION:-60s}" \
-  -e WALLETS="${WALLETS:-200}" \
+  -e WALLETS="${WALLETS:-}" \
   -e BILLER_CODE="${BILLER_CODE:-electroco}" \
+  -e SERVICE_TYPE="${SERVICE_TYPE:-ELECTRICITY}" \
+  -e BILL_IDENTIFIER="${BILL_IDENTIFIER:-123456}" \
+  -e BILL_AMOUNT="${BILL_AMOUNT:-350.00}" \
+  -e TOP_UP_AMOUNT="${TOP_UP_AMOUNT:-10000.00}" \
   grafana/k6:2.4.0 run /scripts/payments.k6.js

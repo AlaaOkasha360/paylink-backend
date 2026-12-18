@@ -30,7 +30,9 @@ describe('BillerCatalogService', () => {
   };
   let billerServiceRepository: {
     findByBillerId: jest.Mock;
+    findById: jest.Mock;
     createMany: jest.Mock;
+    save: jest.Mock;
   };
   let auditPort: { record: jest.Mock };
 
@@ -50,7 +52,9 @@ describe('BillerCatalogService', () => {
     };
     billerServiceRepository = {
       findByBillerId: jest.fn().mockResolvedValue([]),
+      findById: jest.fn().mockResolvedValue(null),
       createMany: jest.fn().mockResolvedValue([]),
+      save: jest.fn(async (entity: BillerServiceEntity) => entity),
     };
     auditPort = {
       record: jest.fn().mockResolvedValue(undefined),
@@ -204,5 +208,154 @@ describe('BillerCatalogService', () => {
         reason: 'Rename',
       }),
     ).rejects.toThrow(NotFoundException);
+  });
+
+  it('adds, edits, and disables an individual biller service with audit records (FR-6)', async () => {
+    billerRepository.findById.mockResolvedValue({
+      id: 'b-1',
+      name: 'ElectroCo',
+      code: 'electroco',
+    } as BillerEntity);
+    const createdSvc = {
+      id: 's-2',
+      billerId: 'b-1',
+      serviceName: 'Prepaid Electricity',
+      serviceType: BillerServiceType.ELECTRICITY,
+      minAmount: '10.00',
+      maxAmount: '5000.00',
+      requiredFields: ['meterNumber'],
+      isEnabled: true,
+    } as BillerServiceEntity;
+    billerServiceRepository.createMany.mockResolvedValue([createdSvc]);
+
+    const added = await service.addService('b-1', {
+      serviceName: 'Prepaid Electricity',
+      serviceType: BillerServiceType.ELECTRICITY,
+      minAmount: '10.00',
+      maxAmount: '5000.00',
+      requiredFields: ['meterNumber'],
+      actorId: 'admin-1',
+      reason: 'Launch prepaid top-up',
+    });
+    expect(added.id).toBe('s-2');
+    expect(auditPort.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'CREATE_BILLER_SERVICE',
+        entityType: 'BILLER_SERVICE',
+        entityId: 's-2',
+      }),
+      fakeManager,
+    );
+
+    billerServiceRepository.findById.mockResolvedValue(createdSvc);
+    const disabled = await service.updateService('b-1', 's-2', {
+      serviceName: 'Prepaid Electricity (Paused)',
+      minAmount: '20.00',
+      isEnabled: false,
+      actorId: 'admin-1',
+      reason: 'Tariff maintenance',
+    });
+    expect(disabled.isEnabled).toBe(false);
+    expect(disabled.minAmount).toBe('20.00');
+    expect(auditPort.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'DISABLE_BILLER_SERVICE',
+        entityType: 'BILLER_SERVICE',
+        entityId: 's-2',
+      }),
+      fakeManager,
+    );
+
+    const updated = await service.updateService('b-1', 's-2', {
+      isEnabled: true,
+      requiredFields: ['meterNumber', 'cardId'],
+      actorId: 'admin-1',
+      reason: 'Resume service',
+    });
+    expect(updated.isEnabled).toBe(true);
+    expect(updated.requiredFields).toEqual(['meterNumber', 'cardId']);
+  });
+
+  it('validates addService and updateService inputs and biller ownership (FR-6)', async () => {
+    await expect(
+      service.addService('b-1', {
+        serviceName: '',
+        serviceType: BillerServiceType.ELECTRICITY,
+        requiredFields: [],
+        actorId: 'admin-1',
+        reason: 'Missing name',
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      service.addService('b-1', {
+        serviceName: 'Valid',
+        serviceType: BillerServiceType.ELECTRICITY,
+        requiredFields: [],
+        actorId: 'admin-1',
+        reason: '   ',
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    billerRepository.findById.mockResolvedValue(null);
+    await expect(
+      service.addService('missing', {
+        serviceName: 'Valid',
+        serviceType: BillerServiceType.ELECTRICITY,
+        requiredFields: [],
+        actorId: 'admin-1',
+        reason: 'Missing biller',
+      }),
+    ).rejects.toThrow(NotFoundException);
+
+    billerRepository.findById.mockResolvedValue({ id: 'b-1' } as BillerEntity);
+    await expect(
+      service.addService('b-1', {
+        serviceName: 'Bad Range',
+        serviceType: BillerServiceType.ELECTRICITY,
+        minAmount: '500.00',
+        maxAmount: '100.00',
+        requiredFields: [],
+        actorId: 'admin-1',
+        reason: 'Range check',
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    billerServiceRepository.findById.mockResolvedValue({
+      id: 's-other',
+      billerId: 'b-other',
+      minAmount: '5.00',
+      maxAmount: '100.00',
+    } as BillerServiceEntity);
+    await expect(
+      service.updateService('b-1', 's-other', {
+        isEnabled: false,
+        actorId: 'admin-1',
+        reason: 'Wrong biller',
+      }),
+    ).rejects.toThrow(NotFoundException);
+
+    billerServiceRepository.findById.mockResolvedValue({
+      id: 's-1',
+      billerId: 'b-1',
+      serviceName: 'Old',
+      minAmount: '5.00',
+      maxAmount: '100.00',
+    } as BillerServiceEntity);
+    await expect(
+      service.updateService('b-1', 's-1', {
+        minAmount: '200.00',
+        actorId: 'admin-1',
+        reason: 'Invalid range',
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      service.updateService('b-1', 's-1', {
+        serviceName: '   ',
+        actorId: 'admin-1',
+        reason: 'Blank name',
+      }),
+    ).rejects.toThrow(BadRequestException);
   });
 });

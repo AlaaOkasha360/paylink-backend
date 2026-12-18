@@ -9,13 +9,13 @@ Architecture: NestJS modular monolith ([ADR 0001](../adr/0001-architecture-style
 | Step | Cost | Design response |
 |---|---|---|
 | Biller call | ElectroCo < 1 s, **AquaCo 2–4 s**, TopUpNet async | Non-blocking HTTP and a separate concurrency limit per biller. At 100/s, AquaCo alone needs 200–400 requests in flight. |
-| Wallet hold / charge | Row lock on one wallet per payment | Locks are per wallet, so different customers don't wait for each other. The load test spreads payments over 200 wallets. |
+| Wallet hold / charge | Row lock on one wallet per payment | Locks are per wallet, so different customers don't wait for each other. The load test spreads payments round-robin across 1,200 wallets (`ceil(6000 / 5)`) so each wallet stays within the real 5-payments/60 s velocity limit and 5,000 EGP basic daily limit. |
 | Database | Several writes per payment (payment, status log, ledger, audit) | Short transactions; ledger + audit in the same transaction. |
 | Notifications | SMS with up to 3 attempts | Off the request path: payment publishes an event and returns. |
 
-**Measurement:** `test/load/payments.k6.js` (k6, constant arrival rate 100/s for 60 s, thresholds: < 1% errors, p95 < 1 s), run by the manual "Load test" workflow against the deployed stack.
+**Measurement:** `test/load/payments.k6.js` (k6, constant arrival rate 100/s for 60 s, thresholds: < 1% HTTP errors, p95 < 1 s, > 99% completed payments), run by the manual "Load test" workflow against the deployed stack.
 
-**Result:** [LOAD TEST RESULT]. On 16 Dec the payment endpoints did not exist yet, so the test correctly stopped with "NFR-2 cannot be measured yet". A dry run of the script against a stub API sustained 99.8 requests/s, which shows the test itself can generate the load. That is not a PayLink result.
+**Result:** Pending execution on the self-hosted Docker runner (run the manual "Load test" workflow after merging the final integration PR and paste metrics from `test/load/results/summary.json`). On 16 Dec (before Member 2's PR #26), the script correctly stopped because `POST /payments` was not yet merged; a dry run against a stub API sustained 99.8 requests/s (confirming the load generator itself, not a PayLink result).
 
 **Likely bottlenecks:** the PostgreSQL connection pool (default 10 in TypeORM), and AquaCo's latency if the payments go to AquaCo. One app process on one laptop is the hard ceiling (see Availability).
 

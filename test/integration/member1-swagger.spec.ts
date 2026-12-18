@@ -14,7 +14,7 @@ import { FeesCommissionsService } from '../../src/app/fees-commissions/service/f
 import { ReconciliationController } from '../../src/app/reconciliation/controller/reconciliation.controller';
 import { ReconciliationService } from '../../src/app/reconciliation/service/reconciliation.service';
 
-describe('OpenAPI / Swagger documentation for all 15 Member 1 endpoints', () => {
+describe('OpenAPI / Swagger documentation for all 17 Member 1 endpoints', () => {
   it('documents every Member 1 endpoint across accounts, wallets, catalog, fees, audit, and reconciliation', async () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [
@@ -54,6 +54,8 @@ describe('OpenAPI / Swagger documentation for all 15 Member 1 endpoints', () => 
       ['/billers/{id}/services', 'get'],
       ['/admin/billers', 'post'],
       ['/admin/billers/{id}', 'patch'],
+      ['/admin/billers/{id}/services', 'post'],
+      ['/admin/billers/{id}/services/{serviceId}', 'patch'],
       ['/admin/config/fees', 'get'],
       ['/admin/config/fees', 'patch'],
       ['/admin/audit-logs', 'get'],
@@ -61,7 +63,7 @@ describe('OpenAPI / Swagger documentation for all 15 Member 1 endpoints', () => 
       ['/reconciliation/reports/{date}', 'get'],
     ];
 
-    expect(expectedEndpoints).toHaveLength(15);
+    expect(expectedEndpoints).toHaveLength(17);
 
     for (const [path, method] of expectedEndpoints) {
       expect(document.paths[path]?.[method]).toBeDefined();
