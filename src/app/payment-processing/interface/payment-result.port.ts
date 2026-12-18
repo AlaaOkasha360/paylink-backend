@@ -1,4 +1,4 @@
-export type BillerResultSource = 'CALLBACK' | 'RETRY' | 'SETTLEMENT';
+export type BillerResultSource = 'CALLBACK' | 'RETRY' | 'SETTLEMENT' | 'DIRECT';
 
 export type BillerResultOutcome = 'COMPLETED' | 'FAILED';
 
