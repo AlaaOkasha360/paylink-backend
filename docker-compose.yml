@@ -82,6 +82,19 @@ services:
       timeout: 3s
       retries: 10
 
+  netco:
+    build: ./mock-billers/netco
+    image: paylink-netco:latest
+    restart: unless-stopped
+    environment:
+      PORT: 4004
+    ports: ["4004:4004"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4004/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   app:
     image: paylink-app:latest
     build:
@@ -113,6 +126,8 @@ services:
       aquaco:
         condition: service_healthy
       topupnet:
+        condition: service_healthy
+      netco:
         condition: service_healthy
 
 volumes:
