@@ -29,6 +29,7 @@ export interface PayLinkConfig {
     electrocoSigningSecret: string;
     aquacoUrl: string;
     topupnetUrl: string;
+    netcoUrl: string;
   };
   notifications: {
     maxRetries: number;
@@ -76,6 +77,7 @@ export const loadPayLinkConfig = (): PayLinkConfig => ({
       process.env.ELECTROCO_SIGNING_SECRET ?? 'dev_electroco_secret',
     aquacoUrl: process.env.AQUACO_URL ?? 'http://aquaco:4002',
     topupnetUrl: process.env.TOPUPNET_URL ?? 'http://topupnet:4003',
+    netcoUrl: process.env.NETCO_URL ?? 'http://netco:4004',
   },
   notifications: {
     maxRetries: Number(process.env.NOTIFICATION_MAX_RETRIES ?? 3),

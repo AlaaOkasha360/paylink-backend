@@ -29,10 +29,11 @@ This starts the whole system and waits for each part to be healthy:
 | `electroco` | <http://localhost:4001> | ElectroCo mock biller (REST JSON, API v1 and v2) |
 | `aquaco` | <http://localhost:4002> | AquaCo mock biller (SOAP-style XML, 2–4 s) |
 | `topupnet` | <http://localhost:4003> | TopUpNet mock biller (asynchronous, calls back `/callbacks/topupnet`) |
+| `netco` | <http://localhost:4004> | NetCo mock biller (daily batch CSV upload & next-morning result file) |
 
 The mocks can be told to fail, slow down or send duplicate callbacks through their `/__control/*` endpoints (used by the hard-case tests; not part of the PayLink API).
 
-Seed the three default billers (`electroco`, `aquaco`, `topupnet`) into a fresh database (idempotent) or run an end-to-end demo via the included zero-dependency CLI client:
+Seed the four default billers (`electroco`, `aquaco`, `topupnet`, `netco`) into a fresh database (idempotent) or run an end-to-end demo via the included zero-dependency CLI client:
 
 ```bash
 ./scripts/seed-billers.sh
@@ -76,7 +77,7 @@ Do not commit `.env` or real secrets.
 - `src/pkg/` — reusable biller-neutral providers (`broker`, `sms`, `push`, `email`, `http-client`, `clock`).
 - `src/**/*.spec.ts` — unit tests sit next to the file they test.
 - `test/` — `integration/`, `hard-cases/`, and `load/` tests.
-- `mock-billers/` — mock servers for ElectroCo, AquaCo, TopUpNet (and optional NetCo).
+- `mock-billers/` — mock servers for ElectroCo, AquaCo, TopUpNet, and NetCo.
 - `docs/` — requirements, Mermaid design sources, ADRs, pattern notes, deployment comparison, prompt log, and final report.
 - `.github/workflows/` — `ci.yml` (lint, build, tests with coverage, image builds, deploy on `main`) and `load-test.yml` (manual k6 run).
 - `scripts/` — `deploy.sh`, `rollback.sh`, `load-test.sh`, `seed-billers.sh`, `paylink-cli.mjs`.

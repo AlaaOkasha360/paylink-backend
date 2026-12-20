@@ -80,5 +80,23 @@ seed_biller "TopUpNet (topupnet)" '{
   "reason": "Seed default TopUpNet mobile top-up biller"
 }'
 
+seed_biller "NetCo (netco)" '{
+  "name": "NetCo",
+  "code": "netco",
+  "protocol": "BATCH_CSV",
+  "timeoutSeconds": 10,
+  "services": [
+    {
+      "serviceName": "Home Internet Subscription",
+      "serviceType": "INTERNET",
+      "minAmount": "5.00",
+      "maxAmount": "10000.00",
+      "requiredFields": ["subscriberId"]
+    }
+  ],
+  "actorId": "admin-seed",
+  "reason": "Seed default NetCo internet batch biller"
+}'
+
 rm -f /tmp/paylink-seed-resp.json
 echo "Done. Active billers: ${BASE_URL}/billers"

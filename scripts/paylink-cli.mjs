@@ -17,7 +17,7 @@ function printHelp() {
 
 Commands:
   health                                         Check /health (app, DB, RabbitMQ)
-  seed                                           Seed ElectroCo, AquaCo, and TopUpNet billers
+  seed                                           Seed ElectroCo, AquaCo, TopUpNet, and NetCo billers
   billers                                        List active billers
   services <billerId>                            List services for a biller
   register <name> <email> <phone> [type]         Register CUSTOMER (default) or AGENT account
@@ -30,6 +30,9 @@ Commands:
   payment <accountId> <reference>                Inspect one payment
   support <reference>                            Support view of a payment and full history
   notifications <reference>                      View notifications for a payment
+  netco-pending                                  List queued NetCo batch payments
+  netco-upload                                   Upload queued NetCo payments as daily batch CSV
+  netco-results <batchId>                        Fetch NetCo result CSV and apply outcomes
   fees                                           List active fee configurations
   limits                                         Show active payment and velocity limits
   demo                                           Run end-to-end sample flow (seed -> pay -> receipt)
@@ -120,6 +123,23 @@ const DEFAULT_BILLERS = [
     ],
     actorId: 'cli-admin',
     reason: 'Seed default TopUpNet mobile top-up biller',
+  },
+  {
+    name: 'NetCo',
+    code: 'netco',
+    protocol: 'BATCH_CSV',
+    timeoutSeconds: 10,
+    services: [
+      {
+        serviceName: 'Home Internet Subscription',
+        serviceType: 'INTERNET',
+        minAmount: '5.00',
+        maxAmount: '10000.00',
+        requiredFields: ['subscriberId'],
+      },
+    ],
+    actorId: 'cli-admin',
+    reason: 'Seed default NetCo internet batch biller',
   },
 ];
 
@@ -325,6 +345,16 @@ async function main() {
     case 'notifications':
       requireArgs(args, 1, 'notifications <reference>');
       show(await request('GET', `/notifications/payment/${args[0]}`));
+      return;
+    case 'netco-pending':
+      show(await request('GET', '/biller-batches/netco/pending'));
+      return;
+    case 'netco-upload':
+      show(await request('POST', '/biller-batches/netco/upload'));
+      return;
+    case 'netco-results':
+      requireArgs(args, 1, 'netco-results <batchId>');
+      show(await request('POST', `/biller-batches/netco/${args[0]}/fetch-results`));
       return;
     case 'fees':
       show(await request('GET', '/admin/config/fees'));

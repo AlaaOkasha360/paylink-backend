@@ -5,6 +5,8 @@ import { FetchHttpClient } from '../../pkg/http-client/fetch-http-client';
 import { HTTP_CLIENT_PORT } from '../../pkg/http-client/http-client.port';
 import { AquaCoAdapter } from './adapter/aquaco/aquaco.adapter';
 import { ElectroCoAdapter } from './adapter/electroco/electroco.adapter';
+import { NetCoBatchController } from './adapter/netco/netco-batch.controller';
+import { NetCoAdapter } from './adapter/netco/netco.adapter';
 import { TopUpNetAdapter } from './adapter/topupnet/topupnet.adapter';
 import { RetrySchedulerService } from './command/retry-scheduler.service';
 import { TopUpNetCallbackController } from './controller/topupnet-callback.controller';
@@ -18,7 +20,7 @@ import { BillerResilienceService } from './service/resilience.service';
 import { TopUpNetCallbackService } from './service/topupnet-callback.service';
 
 @Module({
-  controllers: [TopUpNetCallbackController],
+  controllers: [TopUpNetCallbackController, NetCoBatchController],
   providers: [
     {
       provide: HTTP_CLIENT_PORT,
@@ -33,14 +35,16 @@ import { TopUpNetCallbackService } from './service/topupnet-callback.service';
     ElectroCoAdapter,
     AquaCoAdapter,
     TopUpNetAdapter,
+    NetCoAdapter,
     {
       provide: BILLER_ADAPTER_REGISTRY,
       useFactory: (
         electroco: ElectroCoAdapter,
         aquaco: AquaCoAdapter,
         topupnet: TopUpNetAdapter,
-      ): BillerAdapter[] => [electroco, aquaco, topupnet],
-      inject: [ElectroCoAdapter, AquaCoAdapter, TopUpNetAdapter],
+        netco: NetCoAdapter,
+      ): BillerAdapter[] => [electroco, aquaco, topupnet, netco],
+      inject: [ElectroCoAdapter, AquaCoAdapter, TopUpNetAdapter, NetCoAdapter],
     },
     BillerAdapterFactory,
     {
@@ -61,6 +65,7 @@ import { TopUpNetCallbackService } from './service/topupnet-callback.service';
     BillerResilienceService,
     BillerCallbackLogRepository,
     TopUpNetCallbackService,
+    NetCoAdapter,
     RetrySchedulerService,
   ],
 })
